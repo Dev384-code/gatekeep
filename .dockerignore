@@ -1,0 +1,6 @@
+.tools
+.git
+data
+node_modules
+__pycache__
+.env

@@ -1,0 +1,11 @@
+.tools/
+bin/
+data/
+*.exe
+*.test
+coverage.out
+.env
+__pycache__/
+.venv/
+node_modules/
+dist/

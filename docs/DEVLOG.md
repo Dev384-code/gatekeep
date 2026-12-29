@@ -1,0 +1,20 @@
+# Development log
+
+## 2026-10-29
+
+- Read the 24-page blueprint and recorded the complete feature checklist.
+- Created the Go proxy/configuration foundation, local/private deployment and SQLi lab fixture.
+- Explicitly kept future enforcement and measured results marked pending.
+- The initial environment lacked Go and Docker. Downloaded an official portable Go archive into ignored `.tools`, verifying its SHA-256 against official release metadata. Docker remains unavailable.
+- Added tests for request body preservation/limits, forwarding spoof protection, error masking, failed configuration reloads and lab SQL injection reproducibility.
+- Go tests, Go vet, compilation and both Python tests passed. Local process smoke test passed: readiness, liveness, forwarded product response, request ID, security header and unknown-route 404. No remote CI/Docker/race check has run locally.
+- Windows denied binding port 8000. Changed the native lab default to the verified available port 18080; the internal Docker port remains 8000. The smoke test uses dynamic ports to avoid machine-specific reservations.
+- Current package coverage is below the 80% target (config 50.0%, proxy 67.4%). The new watcher and readiness paths need additional tests.
+
+## 2026-12-29
+
+- Added route authentication: hashed API keys (scopes, expiry, revocation), RS256/ES256 JWTs through golang-jwt, JWKS caching with rotation and fail-closed staleness, method scopes, and a loopback-only development issuer.
+- Added a per-caller rate limit bucket alongside the per-IP one; both are still process-local.
+- Refused paths that resolve to a different route, which would otherwise bypass a protected route nested under a public one.
+- Go tests, vet, Python tests and the extended smoke test passed on Windows. Coverage: auth 93.8%, config 73.0%, proxy 66.8%. Race tests need cgo, which is unavailable locally; Docker and remote CI remain unrun.
+- Corrected README, architecture and threat-model statements that predated the WAF, limiter and dashboard.
