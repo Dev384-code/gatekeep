@@ -1,34 +1,378 @@
-const $=id=>document.getElementById(id);
-let events=[],rules=[],stats={},currentPage='overview',me=null,started=false,liveTimer=null;
-const rank={viewer:1,analyst:2,admin:3};
-const pageMeta={overview:['Gateway overview','A clear view of the traffic reaching your API.'],events:['Live events','Follow every gateway decision as it happens.'],rules:['Detection rules','Explainable defenses. Inspect exactly what triggers a block.'],playground:['Payload playground','Put your defenses to the test, one payload at a time.'],bans:['IP bans','A temporary boundary for unwanted traffic.'],routes:['Routes & policy','The enforcement policies protecting your upstreams.'],audit:['Audit log','Who changed what, and when.']};
-function showPage(id){currentPage=id;document.querySelectorAll('.page').forEach(e=>e.hidden=e.id!==id);document.querySelectorAll('nav button').forEach(e=>e.classList.toggle('active',e.dataset.page===id));$('title').textContent=pageMeta[id][0];$('subtitle').textContent=pageMeta[id][1];$('crumb').textContent=id==='overview'?'Overview':pageMeta[id][0];if(id==='bans')loadBans();if(id==='routes')loadRoutes();if(id==='audit')loadAudit();}
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>showPage(b.dataset.goto));
-async function api(path,body){const response=await fetch('/api/v1/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Bulwark-Local':'1','X-CSRF-Token':me?.csrf||''},body:JSON.stringify(body)});if(response.status===401&&me)signedOut('Your session ended. Sign in again.');if(!response.ok){const e=Error(response.status===403?'Your role does not allow this.':'Request failed: '+response.status);e.status=response.status;throw e;}return response.json();}
-function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
-function notice(message){$('notice').hidden=false;$('notice').textContent=message;}
-const actionNames={allow:'Allowed',waf_block:'Blocked',waf_detect:'Detected',rate_limit:'Rate limited',ban_block:'IP banned',inspection_error:'Invalid request',auth_deny:'Not authenticated',scope_deny:'Missing scope',auth_unavailable:'Auth unavailable',path_ambiguous:'Ambiguous path'};
-function renderEvents(id,list){const body=$(id);body.replaceChildren();if(!list.length){const row=node('tr'),cell=node('td','empty');cell.colSpan=6;cell.append(node('strong','','No traffic yet.'),node('span','','Run the attack demo to see your gateway in action.'));row.append(cell);body.append(row);return;}
-for(const e of list){const row=node('tr','event-row');row.tabIndex=0;row.title='Inspect event '+e.request_id;row.onclick=()=>{showPage('events');$('event-detail').textContent=JSON.stringify(e,null,2);};row.onkeydown=ev=>{if(ev.key==='Enter')row.click();};const req=node('td');req.append(node('span','method',e.method),node('span','',e.path));const detection=e.matches?.map(m=>m.name).join(', ')||(e.principal?'Caller '+e.principal:'—');const badge=node('span','badge'+(e.action==='allow'?'':e.status===429?' warn':' block'),actionNames[e.action]||e.action);const action=node('td');action.append(badge);row.append(node('td','',new Date(e.time).toLocaleTimeString('en-GB')),req,node('td','',e.source+(e.simulated?' (simulated)':'')),node('td','',detection),action,node('td','',e.duration_ms.toFixed(2)+' ms'));body.append(row);}}
-function renderChart(){const root=$('traffic-chart');root.replaceChildren();const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 700 210');svg.setAttribute('preserveAspectRatio','none');const make=(tag,attrs)=>{const e=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));svg.append(e);return e;};const buckets=Array.from({length:12},()=>({allow:0,block:0}));const now=Date.now();for(const e of events){const i=11-Math.floor((now-new Date(e.time).getTime())/60000);if(i>=0&&i<12)buckets[i][e.action==='allow'?'allow':'block']++;}const max=Math.max(4,...buckets.map(b=>b.allow+b.block));for(let j=0;j<5;j++){const y=15+j*39;make('line',{x1:30,y1:y,x2:690,y2:y,stroke:'#27303d','stroke-dasharray':'3 5'});make('text',{x:4,y:y+4}).textContent=Math.round(max*(4-j)/4);}buckets.forEach((b,i)=>{const x=43+i*54;const ah=b.allow/max*150,bh=b.block/max*150;make('rect',{x,y:171-ah,width:25,height:ah,fill:'#82cfa7',rx:2});make('rect',{x,y:171-ah-bh,width:25,height:bh,fill:'#cc8c7a',rx:2});if(i%2===0||i===11){const t=make('text',{x:x-4,y:197});t.textContent=new Date(now-(11-i)*60000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});}});root.append(svg);}
-function render(){ $('total').textContent=(stats.requests||0).toLocaleString();$('blocked').textContent=(stats.blocked||0).toLocaleString();$('throttled').textContent=(stats.throttled||0).toLocaleString();$('block-rate').textContent=(stats.requests?stats.blocked/stats.requests*100:0).toFixed(1)+'%';$('denied').textContent=(stats.denied||0).toLocaleString();for(const k of ['p50','p99'])$(k).textContent=(stats[k]||0).toFixed(1);$('p95').textContent=(stats.p95||0).toFixed(1)+' ms';$('storage').textContent=stats.storage;$('event-count').textContent=stats.retained||0;$('retained').textContent=(stats.retained||0)+' / 500 events retained';const latest=events.slice().reverse();renderEvents('recent-events',latest.slice(0,6));renderEvents('all-events',latest.filter(e=>($('event-filter').value==='all'||e.action===$('event-filter').value)&&(e.path+' '+e.source).includes($('event-search').value.trim())));renderChart();}
-$('event-filter').onchange=render;$('event-search').oninput=render;
-async function refresh(){if(!me)return;try{[events,stats]=await Promise.all([api('events'),api('stats/summary')]);render();$('connection').textContent='Gateway connected';$('feed-status').textContent='● Streaming';}catch(e){$('connection').textContent='Gateway offline';$('feed-status').textContent='● Disconnected';}}
-async function runDemo(){const b=$('run-demo'),kind=$('demo-kind').value;b.disabled=true;b.textContent='Running…';try{if(kind==='mixed'){let blocked=0;const kinds=['benign','benign','sqli','xss','traversal','command','ssrf','benign'];for(const k of kinds){const r=await api('demo',{kind:k});if(r.status===403)blocked++;}notice('Demo complete: '+kinds.length+' requests sent through the gateway, '+blocked+' refused. Select an event to inspect the decision.');}else{const r=await api('demo',{kind});const refused=r.statuses.filter(x=>x===403).length;notice(r.source+' sent '+r.statuses.length+' requests. '+(refused?'It was banned automatically; the last '+refused+' were refused. See IP bans.':'It was not banned under the current policy.'));}await refresh();}catch(e){notice(e.message);}finally{b.disabled=false;b.textContent='▶ Run demo';}}
-function stopLive(){clearInterval(liveTimer);liveTimer=null;$('live-traffic').textContent='Start live traffic';$('live-traffic').setAttribute('aria-pressed','false');}
-$('live-traffic').onclick=()=>{if(liveTimer)return stopLive();const mix=['benign','benign','benign','benign','sqli','xss','traversal','command','ssrf'];liveTimer=setInterval(()=>api('demo',{kind:mix[Math.floor(Math.random()*mix.length)]}).catch(e=>{stopLive();notice(e.message);}),800);$('live-traffic').textContent='Stop live traffic';$('live-traffic').setAttribute('aria-pressed','true');notice('Sending simulated traffic through the gateway until you stop it or close this page.');};
-$('run-demo').onclick=runDemo;
-document.querySelectorAll('[data-payload]').forEach(b=>b.onclick=()=>{$('payload').value=b.dataset.payload;});
-$('inspect').onclick=async()=>{try{const r=await api('rules/test',{payload:$('payload').value});$('verdict').textContent=r.blocked?'Request would be blocked':'No rules matched';$('verdict').className=r.blocked?'red':'green';$('score-text').textContent='Anomaly score: '+r.score+' / 5 threshold. Dry-run only; nothing was forwarded.';$('matches').replaceChildren();for(const m of r.matches){const d=node('div','rule');d.append(node('span','rule-code',m.rule_id),node('span','rule-name',m.name));$('matches').append(d);}}catch(e){notice(e.message);}};
-async function loadBans(){try{const bans=await api('bans');$('ban-list').replaceChildren();if(!bans.length)$('ban-list').append(node('p','','No active bans.'));for(const b of bans){const d=node('div','rule'),remove=node('button','text-button','Remove ban');remove.onclick=async()=>{try{await api('bans',{ip:b.ip,remove:true});loadBans();}catch(e){notice(e.message);}};d.append(node('span','rule-code',b.ip),node('span','',b.reason+' · expires '+new Date(b.until).toLocaleTimeString()));if(rank[me.role]>=2)d.append(remove);$('ban-list').append(d);}}catch(e){notice(e.message);}}
-$('ban-form').onsubmit=async e=>{e.preventDefault();try{await api('bans',{ip:$('ban-ip').value});$('ban-ip').value='';loadBans();}catch(e){notice(e.message);}};
-async function loadRoutes(){try{const routes=await api('routes');$('route-list').replaceChildren();for(const r of routes){const d=node('div','rule'),text=node('div');text.append(node('div','rule-name',r.name+' · '+r.prefix),node('p','',r.capacity+' burst tokens · '+r.refill+'/second · authentication '+r.auth));d.append(node('span','rule-code',r.mode.toUpperCase()),text);if(me.role==='admin'){const f=node('form','policy'),mode=node('select'),limit=node('input'),save=node('button','secondary','Apply');mode.setAttribute('aria-label','WAF mode for '+r.name);for(const m of ['block','detect','off']){const o=node('option','',m);o.value=m;mode.append(o);}mode.value=r.mode;limit.type='number';limit.min=1;limit.max=100;limit.required=true;limit.value=r.threshold;limit.setAttribute('aria-label','Score threshold for '+r.name);f.append(mode,limit,save);f.onsubmit=async ev=>{ev.preventDefault();try{await api('routes/policy',{route:r.name,mode:mode.value,threshold:Number(limit.value)});notice(r.name+' is now in '+mode.value+' mode with threshold '+limit.value+'.');loadRoutes();}catch(e){notice(e.message);}};d.append(f);}else text.append(node('p','','Score threshold '+r.threshold));$('route-list').append(d);}const enforcing=routes.every(r=>r.mode==='block');document.querySelector('.posture .healthy').textContent=enforcing?'Active':'Review policy';document.querySelector('.status-row span').textContent=enforcing?'● Enforcing':'● Mixed modes';}catch(e){notice(e.message);}}
-async function loadAudit(){try{const list=await api('audit');$('audit-list').replaceChildren();if(!list.length)$('audit-list').append(node('p','','Nothing recorded yet.'));for(const a of list.reverse()){const d=node('div','rule'),text=node('div');text.append(node('div','rule-name',a.actor+' · '+a.target),node('p','',new Date(a.time).toLocaleString()+(a.before?' · before '+JSON.stringify(a.before):'')+(a.after?' · after '+JSON.stringify(a.after):'')));d.append(node('span','rule-code',a.action),text);$('audit-list').append(d);}}catch(e){notice(e.message);}}
-async function loadRules(){rules=await api('rules');$('rule-total').textContent=rules.length;$('rule-list').replaceChildren();for(const r of rules){const d=node('div','rule'),text=node('div');text.append(node('div','rule-name',r.name),node('p','',r.category+' · '+r.score+' points'));d.append(node('span','rule-code',r.id),text,node('span','healthy','Enabled'));$('rule-list').append(d);}}
-let stream=null;
-function signedOut(message){me=null;stopLive();if(stream)stream.close();stream=null;$('app').hidden=true;$('login').hidden=false;if(message)$('login-message').textContent=message;$('login-user').focus();}
-async function signedIn(session){me=session;$('login').hidden=true;$('app').hidden=false;$('user-name').textContent=me.user;$('user-role').textContent=me.role;$('user-initial').textContent=me.user[0].toUpperCase();document.querySelectorAll('[data-role]').forEach(e=>{e.hidden=rank[me.role]<rank[e.dataset.role];});showPage('overview');stream=new EventSource('/api/v1/events/stream');stream.onmessage=()=>refresh();stream.onerror=()=>{$('connection').textContent='Reconnecting…';};try{await Promise.all([loadRules(),loadRoutes()]);}catch(e){notice(e.message);}await refresh();}
-$('login-form').onsubmit=async ev=>{ev.preventDefault();const password=$('login-password').value;$('login-password').value='';$('login-message').textContent='Signing in…';try{await signedIn(await api('login',{username:$('login-user').value,password}));$('login-message').textContent='';}catch(e){$('login-message').textContent=e.status===401?'Wrong username or password.':e.status===429?'Too many attempts. Wait a few seconds.':e.status===503?'No admin users are configured. See the README.':'Sign-in failed.';}};
-$('logout').onclick=async()=>{try{await api('logout',{});}catch{}signedOut('You are signed out.');};
-setInterval(()=>{$('clock').textContent=new Date().toLocaleTimeString('en-GB')},1000);setInterval(refresh,10000);
-api('session').then(signedIn,()=>signedOut());
+import { createScene } from './scene.js';
+
+const $ = id => document.getElementById(id);
+const all = selector => document.querySelectorAll(selector);
+const rank = { viewer: 1, analyst: 2, admin: 3 };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DECISIONS = {
+  allow: 'Let through', waf_detect: 'Detected, let through', waf_block: 'Blocked by rules', ban_block: 'Banned address', rate_limit: 'Rate limited',
+  auth_deny: 'Not authenticated', scope_deny: 'Missing scope', auth_unavailable: 'Sign-in keys unavailable', inspection_error: 'Unreadable request', path_ambiguous: 'Ambiguous path',
+};
+const passed = e => e.action === 'allow' || e.action === 'waf_detect';
+let me = null, events = [], stats = {}, stream = null, liveTimer = null, newest = null, refreshing = false;
+
+// Small helpers. Server data is only ever inserted as text.
+function el(tag, props = {}, ...children) {
+  const { data, ...rest } = props, node = Object.assign(document.createElement(tag), rest);
+  Object.assign(node.dataset, data);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+let noticeTimer;
+function notice(text) {
+  $('notice').firstElementChild.textContent = text;
+  $('notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 8000);
+}
+$('notice').lastElementChild.onclick = () => { $('notice').hidden = true; };
+async function api(path, body) {
+  const response = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bulwark-Local': '1', 'X-CSRF-Token': me?.csrf || '' }, body: JSON.stringify(body) });
+  if (response.status === 401 && me) leave('Your session ended. Sign in again.');
+  if (!response.ok) throw Object.assign(Error(response.status === 403 ? 'Your role does not allow this.' : response.status === 400 ? 'The gateway did not accept that value.' : `The gateway answered with an error (${response.status}).`), { status: response.status });
+  return response.json();
+}
+const attempt = work => async event => { event?.preventDefault(); try { await work(event); } catch (e) { notice(e.message); } };
+
+// The 3D fort is one canvas that moves between the sign-in page and the overview.
+let fort = null;
+try { fort = createScene(document.createElement('canvas'), { reducedMotion: calm }); } catch { /* no WebGL: the pages work without it */ }
+const narrow = matchMedia('(max-width: 900px)');
+const placeFort = () => fort?.host(me ? $('hero') : $('gate-scene'), me && !narrow.matches ? .17 : 0, me ? (narrow.matches ? .2 : 0) : (narrow.matches ? 0 : .1));
+narrow.addEventListener('change', placeFort);
+setInterval(() => { if (!me) fort?.emit(Math.random() < .6 ? 'pass' : 'stop'); }, 650);
+
+const theme = () => document.documentElement.dataset.theme;
+function setTheme(name) {
+  document.documentElement.dataset.theme = name;
+  all('.theme').forEach(b => b.setAttribute('aria-checked', name === 'night'));
+  fort?.setTheme(name);
+}
+all('.theme').forEach(button => button.onclick = () => {
+  const next = theme() === 'night' ? 'day' : 'night';
+  try { localStorage.setItem('bulwark-theme', next); } catch { /* not remembered */ }
+  if (calm || !document.startViewTransition) return setTheme(next);
+  const box = button.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  // The new light spreads out from the switch.
+  document.startViewTransition(() => setTheme(next)).ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(innerWidth, innerHeight)}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+});
+
+// Sign in and sign up
+function gate(view) {
+  for (const id of ['signin', 'signup', 'signup-done']) $(id).hidden = id !== view;
+  $('gate-switch').hidden = view === 'signup-done';
+  all('#gate-switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.gate === view));
+  $(view).querySelector('input,button').focus({ preventScroll: true });
+}
+all('[data-gate]').forEach(b => b.onclick = () => gate(b.dataset.gate));
+all('[data-reveal]').forEach(b => b.onclick = () => {
+  const shown = $(b.dataset.reveal).type === 'text';
+  $(b.dataset.reveal).type = shown ? 'password' : 'text';
+  b.textContent = shown ? 'Show' : 'Hide';
+  b.setAttribute('aria-pressed', !shown);
+});
+function note(id, text, bad = true) { $(id).textContent = text; $(id).classList.toggle('bad', bad && !!text); }
+$('signin').onsubmit = async event => {
+  event.preventDefault();
+  const button = event.target.querySelector('.primary');
+  button.disabled = true;
+  note('signin-note', 'Checking…', false);
+  try {
+    const session = await api('login', { username: $('signin-user').value.trim(), password: $('signin-password').value });
+    note('signin-note', '');
+    enter(session);
+  } catch (e) {
+    note('signin-note', { 401: 'Wrong username or password.', 403: 'An admin still has to approve this account.', 429: 'Too many attempts. Wait a few seconds.', 503: 'No admin account is set up yet. See the README.' }[e.status] || 'Could not reach the gateway.');
+  } finally { button.disabled = false; $('signin-password').value = ''; }
+};
+function checkSignup() {
+  const long = $('signup-password').value.length >= 12, same = !!$('signup-confirm').value && $('signup-password').value === $('signup-confirm').value;
+  $('rule-length').classList.toggle('met', long);
+  $('rule-match').classList.toggle('met', same);
+  $('signup-confirm').setCustomValidity(same ? '' : 'The passwords do not match.');
+}
+$('signup').oninput = checkSignup;
+$('signup').onsubmit = async event => {
+  event.preventDefault();
+  const button = event.target.querySelector('.primary'), username = $('signup-user').value;
+  button.disabled = true;
+  note('signup-note', 'Sending…', false);
+  try {
+    await api('signup', { username, password: $('signup-password').value });
+    note('signup-note', '');
+    event.target.reset();
+    checkSignup();
+    $('signup-name').textContent = username;
+    gate('signup-done');
+  } catch (e) {
+    note('signup-note', { 400: 'Check the username, and use at least 12 characters for the password.', 403: 'Sign-up is turned off here.', 409: 'That username is taken.', 429: 'Too many requests. Try again later.' }[e.status] || 'Could not reach the gateway.');
+  } finally { button.disabled = false; }
+};
+function leave(message = '') {
+  me = null;
+  stopLive();
+  stream?.close();
+  stream = null;
+  $('detail').close();
+  $('app').hidden = true;
+  $('gate').hidden = false;
+  document.title = 'Sign in to Bulwark';
+  placeFort();
+  gate('signin');
+  note('signin-note', message, false);
+}
+function enter(session) {
+  me = session;
+  newest = null;
+  $('gate').hidden = true;
+  $('app').hidden = false;
+  $('user-name').textContent = me.user;
+  $('user-role').textContent = me.role;
+  $('avatar').textContent = me.user[0].toUpperCase();
+  all('[data-role]').forEach(e => { e.hidden = rank[me.role] < rank[e.dataset.role]; });
+  placeFort();
+  route();
+  refresh();
+  loadRules().catch(e => notice(e.message));
+  if (me.role === 'admin') loadPeople().catch(() => {});
+  stream = new EventSource('/api/v1/events/stream');
+  stream.onmessage = refresh;
+  stream.onerror = () => connection('off', 'Reconnecting');
+}
+$('signout').onclick = async () => { try { await api('logout', {}); } catch { /* leaving anyway */ } if (me) leave('You are signed out.'); };
+
+// Pages
+const loaders = { bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
+function route() {
+  if (!me) return;
+  const link = [...all('.top nav a')].find(a => a.hash === location.hash && !a.hidden), page = link ? link.hash.slice(1) : 'overview';
+  all('.page').forEach(p => { p.hidden = p.id !== page; });
+  all('.top nav a').forEach(a => a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.title = (link?.firstChild.textContent || 'Overview') + ' · Bulwark';
+  scrollTo(0, 0);
+  loaders[page]?.().catch(e => notice(e.message));
+  render();
+}
+addEventListener('hashchange', route);
+document.addEventListener('click', e => { if (!e.target.closest('.who')) document.querySelector('.who').open = false; });
+
+// Live data
+function connection(state, text) { $('connection').className = 'link-state ' + state; $('connection').textContent = text; }
+async function refresh() {
+  if (!me || refreshing) return;
+  refreshing = true;
+  try {
+    [events, stats] = await Promise.all([api('events'), api('stats/summary')]);
+    connection('on', 'Live');
+    const last = events.at(-1)?.request_id;
+    if (last !== newest || newest === null) {
+      const seen = events.findIndex(e => e.request_id === newest);
+      const fresh = newest === null ? [] : events.slice(seen + 1).slice(-24);
+      newest = last ?? '';
+      fresh.forEach((e, i) => setTimeout(() => fort?.emit(passed(e) ? 'pass' : 'stop'), i * 900 / fresh.length));
+      ticker(fresh.length ? fresh.slice(-4) : events.slice(-4));
+    }
+    render();
+  } catch { if (me) connection('off', 'Offline'); } finally { refreshing = false; }
+}
+setInterval(refresh, 10000);
+setInterval(() => { if (me?.role === 'admin') loadPeople().catch(() => {}); }, 10000);
+
+const mark = e => el('span', { className: 'key ' + (passed(e) ? 'pass' : 'stop') });
+function ticker(list) {
+  for (const e of list) $('ticker').prepend(el('li', {}, mark(e), el('span', { textContent: DECISIONS[e.action] || e.action }), el('small', { textContent: `${e.method} ${e.path} from ${e.source}` })));
+  while ($('ticker').children.length > 4) $('ticker').lastChild.remove();
+}
+const why = e => e.matches?.map(m => m.name).join(', ') || (e.principal ? 'Caller ' + e.principal : '');
+function eventRows(body, list) {
+  body.replaceChildren(...list.map(e => {
+    const open = () => showEvent(e), row = el('tr', { tabIndex: 0, onclick: open, onkeydown: k => { if (k.key === 'Enter') open(); } },
+      el('td', { textContent: new Date(e.time).toLocaleTimeString([], { hour12: false }) }),
+      el('td', { className: 'path' }, el('span', { textContent: e.method }), e.path),
+      el('td', { textContent: e.source + (e.simulated ? ' (simulated)' : '') }),
+      el('td', {}, el('span', { className: 'decision' }, mark(e), DECISIONS[e.action] || e.action)),
+      el('td', { className: 'why', textContent: why(e) }),
+      el('td', { textContent: e.duration_ms.toFixed(1) + ' ms' }));
+    return row;
+  }));
+  if (!list.length) body.append(el('tr', {}, el('td', { colSpan: 6, className: 'none', textContent: events.length ? 'No events match these filters.' : 'No requests yet. Start live traffic on the overview to see some.' })));
+}
+all('#recent,#all').forEach(b => b.previousElementSibling.append(el('tr', {}, ...['Time', 'Request', 'Source', 'Decision', 'Reason', 'Time taken'].map(t => el('th', { scope: 'col', textContent: t })))));
+function showEvent(e) {
+  $('detail-title').textContent = DECISIONS[e.action] || e.action;
+  const facts = [['Request', `${e.method} ${e.path}`], ['When', new Date(e.time).toLocaleString()], ['Source', e.source + (e.simulated ? ' (simulated by the demo)' : '')], ['Route', e.route || 'None matched'], ['Caller', e.principal || 'Not identified'], ['Response status', e.status], ['Rule score', e.score],
+    ...(e.matches || []).map(m => [m.rule_id, `${m.name}, in ${m.field} (+${m.score})`]), ['Time taken', e.duration_ms.toFixed(2) + ' ms'], ['Request ID', e.request_id]];
+  $('detail-body').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
+  $('detail').showModal();
+}
+$('detail').onclick = e => { if (e.target === $('detail')) $('detail').close(); };
+
+function render() {
+  if (!me) return;
+  const count = n => (n || 0).toLocaleString();
+  if (!$('overview').hidden) {
+    const refused = (stats.blocked || 0) + (stats.denied || 0) + (stats.throttled || 0);
+    $('refused').textContent = count(refused);
+    $('hero-sub').textContent = stats.requests ? `out of ${count(stats.requests)} requests since the gateway started` : 'No requests since the gateway started';
+    for (const k of ['requests', 'blocked', 'denied', 'throttled']) $('f-' + k).textContent = count(stats[k]);
+    $('f-p95').textContent = (stats.p95 || 0).toFixed(1) + ' ms';
+    chart();
+    const tally = (items, key) => { const m = new Map(); for (const i of items) m.set(key(i), (m.get(key(i)) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 4); };
+    bars('top-rules', tally(events.flatMap(e => e.matches || []), m => m.name), 'No attack patterns seen.');
+    bars('top-sources', tally(events.filter(e => !passed(e)), e => e.source), 'Nobody has been refused.');
+    eventRows($('recent'), events.slice(-7).reverse());
+  }
+  if (!$('events').hidden) {
+    const action = $('filter-action').value, text = $('filter-text').value.trim();
+    // Keep keyboard focus in place: only redraw when the reader is elsewhere.
+    if (!$('all').contains(document.activeElement)) eventRows($('all'), events.filter(e => (!action || e.action === action) && (e.path + ' ' + e.source).includes(text)).reverse());
+    $('retained').textContent = `Showing up to the latest ${stats.capacity || 500} events, kept ${stats.storage === 'disk' ? 'on disk' : 'in memory only'}. Request contents are never stored.`;
+  }
+}
+$('filter-action').append(el('option', { value: '', textContent: 'All decisions' }), ...Object.entries(DECISIONS).map(([value, textContent]) => el('option', { value, textContent })));
+$('filter-action').onchange = $('filter-text').oninput = render;
+
+function bars(id, rows, empty) {
+  const max = rows[0]?.[1] || 1;
+  $(id).replaceChildren(...rows.map(([name, n]) => el('div', { className: 'bar' }, el('span', { textContent: name, title: name }), el('b', { textContent: n }), svg('svg', { 'aria-hidden': true }, svg('rect', { class: 'track', width: '100%', height: 6, rx: 3 }), svg('rect', { class: 'fill', width: n / max * 100 + '%', height: 6, rx: 3 })))));
+  if (!rows.length) $(id).append(el('p', { className: 'none', textContent: empty }));
+}
+
+let chartKey = '';
+function chart() {
+  const now = Date.now(), minutes = Array.from({ length: 12 }, (_, i) => ({ at: new Date(now - (11 - i) * 60000), pass: 0, stop: 0 }));
+  for (const e of events) { const i = 11 - Math.floor((now - new Date(e.time)) / 60000); if (i >= 0 && i < 12) minutes[i][passed(e) ? 'pass' : 'stop']++; }
+  const time = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const W = $('chart').clientWidth || 700, H = 290, key = JSON.stringify([W, minutes.map(m => [time(m.at), m.pass, m.stop])]);
+  if (key === chartKey || $('chart').contains(document.activeElement)) return;
+  chartKey = key;
+  $('chart-table').replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, ...['Minute', 'Let through', 'Refused'].map(t => el('th', { scope: 'col', textContent: t })))), el('tbody', {}, ...minutes.map(m => el('tr', {}, ...[time(m.at), m.pass, m.stop].map(t => el('td', { textContent: t })))))));
+  const most = Math.max(4, ...minutes.map(m => m.pass + m.stop)), step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => most / s <= 4) || 500, top = Math.ceil(most / step) * step;
+  const L = 38, B = 28, T = 10, slot = (W - L) / 12, bar = Math.min(24, slot * .6), y = v => T + (H - T - B) * (1 - v / top);
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': 'Requests per minute' });
+  for (let v = 0; v <= top; v += step) { const label = svg('text', { x: L - 10, y: y(v) + 4, 'text-anchor': 'end' }); label.textContent = v; root.append(svg('line', { class: 'grid', x1: L, x2: W, y1: y(v), y2: y(v) }), label); }
+  const column = (cls, x, from, to, round) => { const h = y(from) - y(to), r = round ? Math.min(4, h) : 0, t = y(to); return svg('path', { class: cls, d: `M${x} ${t + h}V${t + r}Q${x} ${t} ${x + r} ${t}H${x + bar - r}Q${x + bar} ${t} ${x + bar} ${t + r}V${t + h}Z` }); };
+  minutes.forEach((m, i) => {
+    const x = L + i * slot + (slot - bar) / 2, g = svg('g', { tabindex: 0, role: 'img', 'aria-label': `${time(m.at)}: ${m.pass} let through, ${m.stop} refused` }, svg('rect', { class: 'hit', x: L + i * slot, y: T, width: slot, height: H - T - B }));
+    if (m.pass) g.append(column('pass', x, 0, m.pass, !m.stop));
+    if (m.stop) { const s = column('stop', x, m.pass, m.pass + m.stop, true); if (m.pass) s.setAttribute('transform', 'translate(0 -2)'); g.append(s); }
+    const show = () => {
+      const tip = $('tip'), box = g.getBoundingClientRect();
+      tip.replaceChildren(el('div', { textContent: time(m.at) }), el('div', {}, el('i'), el('b', { textContent: m.pass }), 'let through'), el('div', {}, el('i', { className: 'stop' }), el('b', { textContent: m.stop }), 'refused'));
+      tip.hidden = false;
+      tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, box.x + box.width / 2 + 16) + 'px';
+      tip.style.top = Math.max(8, box.y) + 'px';
+    };
+    g.onpointerenter = g.onfocus = show;
+    g.onpointerleave = g.onblur = () => { $('tip').hidden = true; };
+    root.append(g);
+    if (i % (W < 560 ? 3 : 2) === 1 || i === 11) { const label = svg('text', { x: x + bar / 2, y: H - 6, 'text-anchor': 'middle' }); label.textContent = time(m.at); root.append(label); }
+  });
+  $('tip').hidden = true;
+  $('chart').replaceChildren(root);
+}
+addEventListener('resize', () => { if (me && !$('overview').hidden) chart(); });
+$('chart-toggle').onclick = () => { const table = $('chart').hidden; $('chart').hidden = !table; $('chart-table').hidden = table; $('chart-toggle').textContent = table ? 'Show table' : 'Show chart'; chartKey = ''; chart(); };
+
+// Demo traffic
+function stopLive() { clearInterval(liveTimer); liveTimer = null; $('live').textContent = 'Start live traffic'; $('live').setAttribute('aria-pressed', false); }
+$('live').onclick = () => {
+  if (liveTimer) return stopLive();
+  const mix = ['benign', 'benign', 'benign', 'sqli', 'xss', 'traversal', 'command', 'ssrf'];
+  liveTimer = setInterval(() => { if (!document.hidden) api('demo', { kind: mix[Math.floor(Math.random() * mix.length)] }).catch(e => { stopLive(); if (me) notice(e.message); }); }, 600);
+  $('live').textContent = 'Stop live traffic';
+  $('live').setAttribute('aria-pressed', true);
+};
+$('run').onclick = attempt(async () => {
+  $('run').disabled = true;
+  try {
+    const kind = $('scenario').value;
+    if (kind === 'mixed') {
+      const kinds = ['benign', 'sqli', 'xss', 'benign', 'traversal', 'command', 'ssrf'];
+      let refused = 0;
+      for (const k of kinds) if ((await api('demo', { kind: k })).status === 403) refused++;
+      notice(`${kinds.length} requests sent, ${refused} refused.`);
+    } else {
+      const r = await api('demo', { kind }), refused = r.statuses.filter(s => s === 403).length;
+      notice(`${r.source} sent ${r.statuses.length} requests. ` + (refused ? `It was banned automatically and its last ${refused} were refused.` : 'It was not banned under the current policy.'));
+    }
+    await refresh();
+  } finally { $('run').disabled = false; }
+});
+
+// Rules
+async function loadRules() {
+  const rules = await api('rules');
+  $('rule-list').replaceChildren(...rules.map(r => el('div', { className: 'row' }, el('div', {}, el('b', { textContent: r.name }), el('p', { textContent: `${r.category}, adds ${r.score} to the score` })), el('span', { className: 'tag', textContent: r.id }))));
+}
+for (const [name, value] of [['Ordinary search', 'hoodie'], ['SQL injection', "' OR 1=1 --"], ['Script', '<script>alert(1)</script>'], ['Path traversal', '../../etc/passwd'], ['Internal address', 'http://169.254.169.254/latest/meta-data/']]) $('samples').append(el('button', { type: 'button', className: 'quiet small', textContent: name, onclick: () => { $('payload').value = value; } }));
+$('tester').onsubmit = attempt(async () => {
+  const r = await api('rules/test', { payload: $('payload').value });
+  $('verdict').replaceChildren(el('h2', {}, el('span', { className: 'key ' + (r.blocked ? 'stop' : 'pass') }), r.blocked ? 'This would be blocked' : 'This would get through'), el('p', { className: 'none', textContent: `Score ${r.score}. The default limit is 5.` }), ...r.matches.map(m => el('p', { textContent: `${m.rule_id}: ${m.name}` })));
+});
+
+// Bans, routes, people and audit
+async function loadBans() {
+  const bans = await api('bans');
+  $('ban-list').replaceChildren(...bans.map(b => {
+    const row = el('div', { className: 'row' }, el('div', {}, el('b', { textContent: b.ip }), el('p', { textContent: `${b.reason[0].toUpperCase()}${b.reason.slice(1)}, until ${new Date(b.until).toLocaleTimeString([], { hour12: false })}` })));
+    if (rank[me.role] >= 2) row.append(el('button', { className: 'quiet small', textContent: 'Lift ban', onclick: attempt(async () => { await api('bans', { ip: b.ip, remove: true }); notice(`${b.ip} is no longer banned.`); await loadBans(); }) }));
+    return row;
+  }));
+  if (!bans.length) $('ban-list').append(el('p', { className: 'none', textContent: 'Nobody is banned right now.' }));
+}
+$('ban-form').onsubmit = attempt(async () => { const ip = $('ban-ip').value.trim(); await api('bans', { ip }); $('ban-ip').value = ''; notice(`${ip} is banned for 15 minutes.`); await loadBans(); });
+const picker = (label, options, value) => { const s = el('select', { ariaLabel: label }, ...options.map(([v, textContent]) => el('option', { value: v, textContent }))); s.value = value; return s; };
+async function loadRoutes() {
+  const modes = [['block', 'Block attacks'], ['detect', 'Only record attacks'], ['off', 'No inspection']];
+  $('route-list').replaceChildren(...(await api('routes')).map(r => {
+    const row = el('div', { className: 'row' }, el('div', {}, el('b', { textContent: r.prefix }), el('p', { textContent: `${r.name}. ${r.auth === 'required' ? 'API key or token required' : 'Open to anyone'}, up to ${r.capacity} requests at once then ${r.refill} per second.` })));
+    if (me.role === 'admin') {
+      const mode = picker('Firewall mode for ' + r.name, modes, r.mode), limit = el('input', { type: 'number', min: 1, max: 100, required: true, value: r.threshold, ariaLabel: 'Score that blocks a request on ' + r.name, title: 'Score that blocks a request' });
+      row.append(el('form', { onsubmit: attempt(async () => { await api('routes/policy', { route: r.name, mode: mode.value, threshold: Number(limit.value) }); notice(`${r.prefix} now uses: ${mode.selectedOptions[0].textContent.toLowerCase()}, limit ${limit.value}.`); await loadRoutes(); }) }, mode, el('label', {}, 'Block at score', limit), el('button', { className: 'quiet', textContent: 'Apply' })));
+    } else row.append(el('span', { className: 'tag', textContent: `${modes.find(m => m[0] === r.mode)[1]}, limit ${r.threshold}` }));
+    return row;
+  }));
+}
+async function loadPeople() {
+  const people = await api('users'), waiting = people.filter(p => !p.approved);
+  $('pending-count').hidden = !waiting.length;
+  $('pending-count').textContent = waiting.length;
+  if ($('people-list').contains(document.activeElement)) return; // do not interrupt a choice
+  const roles = [['viewer', 'Viewer'], ['analyst', 'Analyst'], ['admin', 'Admin']];
+  const change = (body, message) => attempt(async () => { await api('users', typeof body === 'function' ? body() : body); notice(message); document.activeElement?.blur(); await loadPeople(); });
+  $('people-list').replaceChildren(...[...waiting, ...people.filter(p => p.approved)].map(p => {
+    const when = p.created ? new Date(p.created).toLocaleDateString() : '';
+    const row = el('div', { className: 'row' + (p.approved ? '' : ' waiting') }, el('div', {}, el('b', { textContent: p.name + (p.name === me.user ? ' (you)' : '') }), el('p', { textContent: p.approved ? (p.source === 'signup' ? `Signed up ${when}` : 'Set in the configuration file') : `Asked for access ${when}` })));
+    if (p.source !== 'signup') row.append(el('span', { className: 'tag', textContent: roles.find(r => r[0] === p.role)[1] }));
+    else {
+      const role = picker('Role for ' + p.name, roles, p.role);
+      row.append(el('div', { className: 'acts' }, role, el('button', { className: p.approved ? 'quiet' : 'primary', textContent: p.approved ? 'Save role' : 'Approve', onclick: change(() => ({ name: p.name, role: role.value }), p.approved ? `${p.name}'s role is saved.` : `${p.name} can sign in now.`) }),
+        el('button', { className: 'quiet', textContent: p.approved ? 'Remove' : 'Decline', onclick: () => { if (confirm(`${p.approved ? 'Remove' : 'Decline'} ${p.name}?`)) change({ name: p.name, remove: true }, `${p.name} is removed.`)(); } })));
+    }
+    return row;
+  }));
+}
+async function loadAudit() {
+  const names = { login: 'signed in', login_failed: 'failed to sign in', signup: 'asked for access', ban: 'banned', unban: 'lifted the ban on', route_policy: 'changed the policy of', user_approve: 'approved', user_role: 'changed the role of', user_remove: 'removed' };
+  const plain = v => v && Object.entries(v).filter(([k]) => k !== 'ip').map(([k, x]) => `${k} ${k === 'until' ? new Date(x).toLocaleTimeString([], { hour12: false }) : x}`).join(', ');
+  const list = await api('audit');
+  $('audit-list').replaceChildren(...list.reverse().map(a => {
+    const who = a.actor === 'system:detector' ? 'Bulwark' : a.actor === 'unknown' ? 'Someone' : a.actor, what = names[a.action] || a.action;
+    const sentence = a.action.startsWith('login') ? `${what} from ${a.target}` : a.action === 'signup' ? what : `${what} ${a.target}`;
+    return el('div', { className: 'row' }, el('div', {}, el('b', { textContent: who }), ' ' + sentence, el('p', { textContent: a.action === 'user_approve' ? `As ${a.after.role}` : a.before && a.after ? `From ${plain(a.before)} to ${plain(a.after)}` : plain(a.after) || '' })), el('span', { className: 'tag', textContent: new Date(a.time).toLocaleString([], { hour12: false }) }));
+  }));
+  if (!list.length) $('audit-list').append(el('p', { className: 'none', textContent: 'Nothing recorded yet.' }));
+}
+
+setTheme(theme());
+api('signup/status').then(s => { if (!s.open) { $('signup-intro').textContent = 'Sign-up is turned off here. Ask an admin for an account.'; all('#signup input,#signup .primary').forEach(e => { e.disabled = true; }); } }).catch(() => {});
+api('session').then(enter, () => leave());

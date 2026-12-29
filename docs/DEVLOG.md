@@ -21,3 +21,4 @@
 - Added dashboard sign-in with roles, CSRF protection and an audit log; runtime WAF policy changes; automatic escalating bans; on-disk events that survive restart; latency metrics; and labeled live demo traffic.
 - Closed WAF bypasses: duplicate JSON keys, malformed percent escapes, comments inside or between keywords, fullwidth characters, JSON sent under another content type, compressed bodies, unusual charsets, and multipart fields.
 - Go, Python and smoke tests passed; the prefilter was fuzzed for 15 seconds; the dashboard was exercised in headless Chrome at desktop and mobile sizes.
+- Rebuilt the dashboard around a live 3D star fort, with new sign-in and sign-up pages, day and night themes, and admin-approved accounts.

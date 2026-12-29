@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -73,6 +74,12 @@ func (g *Gateway) setPolicy(actor, name string, p policy) error {
 
 // openStorage loads history and starts persisting events and audit records.
 func (g *Gateway) openStorage(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := g.accounts.load(filepath.Join(dir, "accounts.json")); err != nil {
+		return fmt.Errorf("accounts.json: %w", err)
+	}
 	j, recent, err := openJournal(dir)
 	if err != nil {
 		return err

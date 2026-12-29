@@ -11,6 +11,8 @@ import (
 // the API is closed, not open.
 type Admin struct {
 	Users []AdminUser `yaml:"users"`
+	// Signup lets people request an account, which an admin must approve.
+	Signup bool `yaml:"signup"`
 }
 type AdminUser struct {
 	Name         string `yaml:"name"`
@@ -27,6 +29,9 @@ type Detection struct {
 	NotFound      int    `yaml:"not_found"`
 	WAFBlocks     int    `yaml:"waf_blocks"`
 }
+
+// ValidName reports whether s is acceptable as a user name.
+func ValidName(s string) bool { return keyIDPattern.MatchString(s) }
 
 func (a *Admin) validate() error {
 	seen := map[string]bool{}

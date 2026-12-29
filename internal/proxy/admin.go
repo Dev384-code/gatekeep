@@ -133,8 +133,14 @@ func (g *Gateway) Admin() http.Handler {
 	mux.Handle("GET /healthz", g.Health())
 	mux.Handle("GET /readyz", g.Health())
 	mux.HandleFunc("POST /api/v1/login", g.login)
+	mux.HandleFunc("POST /api/v1/signup", g.signup)
+	mux.HandleFunc("GET /api/v1/signup/status", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]bool{"open": g.current.Load().config.Admin.Signup})
+	})
+	mux.HandleFunc("GET /api/v1/users", g.listUsers)
+	mux.HandleFunc("POST /api/v1/users", g.changeUser)
 	mux.HandleFunc("GET /api/v1/session", func(w http.ResponseWriter, r *http.Request) {
-		s, u, ok := g.sessions.find(r, g.current.Load().config.Admin.Users)
+		s, u, ok := g.sessions.find(r, g.users())
 		if !ok {
 			respond(w, 401, "")
 			return
@@ -271,7 +277,7 @@ func (g *Gateway) Admin() http.Handler {
 			g.state.mu.Lock()
 			n := g.state.requests
 			g.state.mu.Unlock()
-			if _, _, ok := g.sessions.find(r, g.current.Load().config.Admin.Users); !ok {
+			if _, _, ok := g.sessions.find(r, g.users()); !ok {
 				return
 			}
 			// The stream outlives the server's write timeout, one write at a time.

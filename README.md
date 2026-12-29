@@ -50,6 +50,10 @@ go run ./cmd/bulwark -config deploy/bulwark.local.yaml
 
 Local configuration binds both listeners to loopback. An optional TLS certificate and key can be set using `tls_cert` and `tls_key`; TLS then requires version 1.2 or newer.
 
+## Dashboard
+
+The dashboard centers on a live 3D star fort: each request the gateway decides flies in and either reaches the keep or breaks against the wall. It has day and night themes (top right) and follows the system setting until you choose. Everything is served from the binary; nothing loads from the internet. See [docs/DASHBOARD.md](docs/DASHBOARD.md).
+
 ## Dashboard accounts
 
 Without configured users the admin API is closed. Create a hash (the password is read from standard input, at least 12 characters) and add the user:
@@ -60,6 +64,7 @@ go run ./cmd/bulwark -hash-password
 
 ```yaml
 admin:
+  signup: true          # optional: people may request accounts; default false
   users:
     - {name: alice, role: admin, password_hash: "<printed hash>"}   # viewer, analyst or admin
 data_dir: data          # optional: keep events and the audit log on disk
@@ -70,6 +75,8 @@ detection:              # optional: these are the defaults
   not_found: 20         # distinct missing paths
   waf_blocks: 10
 ```
+
+With `signup` on, new accounts can do nothing until an admin approves them and picks a role under **People**. They are stored in `accounts.json` in `data_dir`, or lost on restart without one. At least one configured admin is needed to approve the first.
 
 Viewers read, analysts also manage bans and run tests, and admins also change WAF policy and read the audit log. Bans last 1, 5, 15, then 60 minutes. If clients reach the gateway through a proxy or Docker Desktop they share one address, and one attacker can get all of them banned; use `mode: off` there.
 

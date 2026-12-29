@@ -62,6 +62,7 @@ type Gateway struct {
 
 	reloadMu  sync.Mutex
 	sessions  *sessions
+	accounts  accounts
 	auditMu   sync.Mutex
 	audits    []AuditRecord
 	auditPath string

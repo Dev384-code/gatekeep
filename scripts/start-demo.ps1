@@ -33,6 +33,7 @@ listen: "127.0.0.1:8443"
 admin_listen: "127.0.0.1:9090"
 data_dir: "bin/demo-data"
 admin:
+  signup: true
   users:
     - {name: admin, role: admin, password_hash: '$taskHash'}
 auth:

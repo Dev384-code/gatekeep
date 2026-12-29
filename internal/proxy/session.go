@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
 	"net"
 	"net/http"
 	"strings"
@@ -125,27 +126,26 @@ func (g *Gateway) login(w http.ResponseWriter, r *http.Request) {
 		respond(w, 400, "")
 		return
 	}
-	users := g.current.Load().config.Admin.Users
+	users := g.users()
 	if len(users) == 0 {
 		respond(w, 503, "")
 		return
 	}
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if ok, _, _ := g.sessions.logins.Allow(ip, 10, 0.2); !ok {
-		w.Header().Set("Retry-After", "5")
-		respond(w, 429, "")
+	release, ok := g.allowCredentialAttempt(w, r)
+	if !ok {
 		return
 	}
-	select {
-	case g.sessions.verifying <- struct{}{}:
-		defer func() { <-g.sessions.verifying }()
-	case <-r.Context().Done():
-		return
-	}
+	defer release()
 	var user config.AdminUser
+	pending := false
+	list := g.accounts.snapshot()
+	if i := named(list, input.Username); i >= 0 && !list[i].Approved {
+		user, pending = config.AdminUser{Name: list[i].Name, PasswordHash: list[i].PasswordHash}, true
+	}
 	for _, u := range users {
 		if u.Name == input.Username {
-			user = u
+			user, pending = u, false
 		}
 	}
 	if !password.Verify(user.PasswordHash, input.Password) {
@@ -158,6 +158,11 @@ func (g *Gateway) login(w http.ResponseWriter, r *http.Request) {
 		respond(w, 401, "")
 		return
 	}
+	// Only someone who knows the password learns that the account is waiting.
+	if pending {
+		respond(w, 403, "")
+		return
+	}
 	token, created, err := g.sessions.create(user)
 	if err != nil {
 		respond(w, 503, "")
@@ -168,15 +173,24 @@ func (g *Gateway) login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"user": user.Name, "role": user.Role, "csrf": created.csrf})
 }
 
+// isAsset reports whether path is a file of the dashboard, which holds no data.
+func isAsset(path string) bool {
+	info, err := fs.Stat(dashboard, "dashboard"+path)
+	return err == nil && !info.IsDir()
+}
+
 var roleRank = map[string]int{"viewer": 1, "analyst": 2, "admin": 3}
 
 // requiredRole returns "" for public paths. Anything unlisted needs a session,
 // and any unlisted mutation needs an admin.
 func requiredRole(method, path string) string {
-	switch path {
-	case "/healthz", "/readyz", "/metrics", "/", "/app.js", "/style.css", "/favicon.svg", "/api/v1/login":
+	if (method == http.MethodGet || method == http.MethodHead) && isAsset(path) {
 		return ""
-	case "/api/v1/audit":
+	}
+	switch path {
+	case "/healthz", "/readyz", "/metrics", "/", "/api/v1/login", "/api/v1/signup", "/api/v1/signup/status":
+		return ""
+	case "/api/v1/audit", "/api/v1/users":
 		return "admin"
 	case "/api/v1/logout":
 		return "viewer"
@@ -197,7 +211,7 @@ func (g *Gateway) authorize(w http.ResponseWriter, r *http.Request) (session, co
 	if need == "" {
 		return session{}, config.AdminUser{}, true
 	}
-	users := g.current.Load().config.Admin.Users
+	users := g.users()
 	if len(users) == 0 {
 		respond(w, 503, "")
 		return session{}, config.AdminUser{}, false
