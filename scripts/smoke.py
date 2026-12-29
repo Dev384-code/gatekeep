@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parent.parent
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def get(url, headers=None, method="GET"):
+def get(url, headers=None, method="GET", data=None):
     try:
-        response = opener.open(urllib.request.Request(url, headers=headers or {}, method=method), timeout=2)
+        response = opener.open(urllib.request.Request(url, data=data, headers=headers or {}, method=method), timeout=2)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -26,6 +26,8 @@ def main():
     issuer_binary = ROOT / "bin" / ("devissuer" + suffix)
     generated = subprocess.run([str(binary), "-generate-api-key"], capture_output=True, text=True, check=True, timeout=30).stdout
     api_key, key_hash = (line.rsplit(": ", 1)[1] for line in generated.splitlines())
+    password = "smoke test password"
+    password_hash = subprocess.run([str(binary), "-hash-password"], input=password, capture_output=True, text=True, check=True, timeout=30).stdout.strip()
     processes = []
     def free_port():
         with socket.socket() as sock:
@@ -40,6 +42,7 @@ def main():
         config_path = ROOT / "bin" / "smoke.yaml"
         config_path.write_text(f"listen: '127.0.0.1:{gateway_port}'\nadmin_listen: '127.0.0.1:{admin_port}'\nroutes:\n  - name: lab\n    path_prefix: /api/\n    upstream: http://127.0.0.1:{upstream_port}\n"
                                f"  - name: private\n    path_prefix: /api/private/\n    upstream: http://127.0.0.1:{upstream_port}\n    auth: required\n    scopes: {{GET: [read]}}\n"
+                               f"admin:\n  users: [{{name: smoke, role: admin, password_hash: '{password_hash}'}}]\n"
                                f"auth:\n  api_keys: [{{id: smoke, sha256: {key_hash}, scopes: [read]}}]\n  jwt: {{issuer: '{issuer}', audience: bulwark-lab, jwks_url: '{issuer}/.well-known/jwks.json'}}\n", encoding="utf-8")
         try:
             processes.append(subprocess.Popen([__import__("sys").executable, "vulnshop/app.py", "--port", str(upstream_port)], cwd=ROOT, stdout=log, stderr=log))
@@ -82,7 +85,19 @@ def main():
             assert private(token("read")) == forwarded
             assert private(token("other"))[0] == 403
             assert get(base + "/api/x/%2e%2e/private/x")[0] == 400
-            print("PASS: readiness, liveness, product proxy, request ID, security header, unknown route, SQLi block, API key, JWT, scopes, ambiguous path")
+
+            def admin_post(path, value, headers=None):
+                return get(admin + path, {"Content-Type": "application/json", "X-Bulwark-Local": "1", **(headers or {})}, "POST", json.dumps(value).encode())
+
+            assert get(admin + "/api/v1/events")[0] == 401
+            assert admin_post("/api/v1/login", {"username": "smoke", "password": "wrong"})[0] == 401
+            status, headers, body = admin_post("/api/v1/login", {"username": "smoke", "password": password})
+            assert status == 200
+            session = {"Cookie": headers["Set-Cookie"].split(";")[0], "X-CSRF-Token": json.loads(body)["csrf"]}
+            assert get(admin + "/api/v1/events", session)[0] == 200
+            demo = json.loads(admin_post("/api/v1/demo", {"kind": "enumeration"}, session)[2])
+            assert demo["statuses"][0] == 404 and demo["statuses"][-1] == 403  # banned part way through
+            print("PASS: readiness, liveness, product proxy, request ID, security header, unknown route, SQLi block, API key, JWT, scopes, ambiguous path, admin login, automatic ban")
         finally:
             for process in reversed(processes):
                 process.terminate()

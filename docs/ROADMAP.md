@@ -1,10 +1,10 @@
 # Blueprint implementation checklist
 
-Status as of 2026-12-29: **25 complete, 26 partial, 29 pending** across 80 grouped v1 checklist items. Optional stretch goals are excluded. These groups differ in size, so the counts are not an effort estimate.
+Status as of 2026-12-29: **33 complete, 26 partial, 21 pending** across 80 grouped v1 checklist items. Optional stretch goals are excluded. These groups differ in size, so the counts are not an effort estimate.
 
 Legend: `[x]` implemented, `[~]` partially implemented, `[ ]` pending. Source implementation does not imply Docker, remote CI, browser QA or performance verification. No target metric is a measured result.
 
-Partial implementation details: rate limits and bans are process-local, not Redis-backed; WAF has 10 hard-coded regex rules rather than the full YAML packs/tokenizers/NFKC/paranoia/exclusions; events retain the latest 500 entries in memory rather than PostgreSQL/ECS/disk spill; admin has local-origin safeguards but no login/RBAC; the dashboard is embedded HTML/CSS/JavaScript, not the React stack; metrics expose three counters, not the full observability suite. Native tests and live HTTP demos passed; Docker and visual browser verification remain pending.
+Partial implementation details: rate limits and bans are process-local, not Redis-backed; brute-force detection counts failures per IP, so attacks spread over many addresses are not detected; the WAF has 10 hard-coded regex rules rather than YAML packs, tokenizers or paranoia levels; events are batched to rotating JSON-lines files rather than PostgreSQL/ECS; event search has filters but no pagination; policy changes are runtime-only and rules cannot be edited; there is no OpenAPI document; the dashboard is embedded HTML/CSS/JavaScript, not the React stack; load results are closed-loop from an in-process tool, not k6 at fixed rates. The lab app stays on the Python standard library instead of FastAPI. The dashboard was checked in headless Chrome. Docker, the race detector and remote CI have not been run.
 
 ## 1. Foundation
 
@@ -23,7 +23,7 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 - [x] Compose private network, unexposed lab target, optional storage services
 - [x] Non-root gateway image, read-only filesystem, dropped capabilities
 - [x] Local demo product API with reproducible SQL injection
-- [ ] Remaining VulnShop endpoints; migrate fixture to FastAPI
+- [~] Remaining VulnShop endpoints; migrate fixture to FastAPI
 - [x] Foundation CI definition
 - [ ] Remote repository and first green CI run
 
@@ -42,9 +42,9 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 
 ## 3. WAF
 
-- [~] Repeated URL decoding, HTML entities, NFKC, whitespace/comments/null-byte handling
-- [~] Path canonicalization while inspecting pre-canonical traversal
-- [~] Query names/values, selected headers, bounded JSON walker, forms/multipart
+- [x] Repeated URL decoding, HTML entities, NFKC, whitespace/comments/null-byte handling
+- [x] Path canonicalization while inspecting pre-canonical traversal
+- [x] Query names/values, selected headers, bounded JSON walker, forms/multipart
 - [~] YAML rule schema, precompiled RE2, rule self-tests
 - [ ] Tokenizer integration, multi-keyword matcher, structural checks
 - [~] SQLi, XSS, traversal/LFI, command injection, SSRF, scanners/protocol packs
@@ -54,8 +54,8 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 
 ## 4. Detectors and actions
 
-- [ ] Brute force, password spraying, credential stuffing
-- [~] Distinct 404 path enumeration and scanner fingerprinting
+- [~] Brute force, password spraying, credential stuffing
+- [x] Distinct 404 path enumeration and scanner fingerprinting
 - [ ] Traffic-spike median/MAD baseline
 - [~] Redis TTL state and escalating bans
 - [~] Block/throttle/ban/alert actions and deduplicated webhooks
@@ -63,16 +63,16 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 ## 5. Events and admin
 
 - [~] ECS event schema and secret redaction
-- [ ] Buffered batching (500 events / 500 ms), PostgreSQL writer
-- [ ] Durable disk spill and replay; graceful queue flush
+- [~] Buffered batching (500 events / 500 ms), PostgreSQL writer
+- [~] Durable disk spill and replay; graceful queue flush
 - [ ] Daily partitions, indexes, 30-day retention
 - [ ] Wazuh TCP syslog / Splunk HEC forwarders
 - [~] Authenticated events search with filters and cursor pagination
-- [~] Authenticated SSE stream and summary statistics
+- [x] Authenticated SSE stream and summary statistics
 - [~] Rules CRUD / dry run, bans CRUD, reload, audit API
-- [ ] Admin/analyst/viewer RBAC and endpoint authorization tests
-- [~] Secure HttpOnly SameSite sessions, CSRF validation
-- [ ] Before/after audit records and OpenAPI specification
+- [x] Admin/analyst/viewer RBAC and endpoint authorization tests
+- [x] Secure HttpOnly SameSite sessions, CSRF validation
+- [~] Before/after audit records and OpenAPI specification
 
 ## 6. Dashboard and observability
 
@@ -80,7 +80,7 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 - [~] Overview charts, top rules/IPs and latency percentiles
 - [x] Filterable live feed and event detail view
 - [~] Rule editor, modes/thresholds and payload playground
-- [~] Bans, routes/configuration, audit views
+- [x] Bans, routes/configuration, audit views
 - [x] Strict CSP; no browser localStorage tokens
 - [~] Prometheus request/block/latency/stage/limiter/error/queue metrics
 - [ ] Grafana provisioning and dashboard; admin-only pprof
@@ -92,9 +92,9 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 - [ ] >=2,000 labeled attacks, >=5,000 benign requests with sources/licenses
 - [ ] Corpus replay and generated per-category TPR/FPR/precision/F1 report
 - [ ] Coraza/CRS PL1 and PL2 baseline; normalization/scoring ablations
-- [ ] Echo upstream and k6 direct/checks-off/checks-on scenarios
+- [~] Echo upstream and k6 direct/checks-off/checks-on scenarios
 - [ ] 250/500/1,000/2,000 req/s; p50/p95/p99, errors, CPU/memory
-- [ ] Profile-guided optimization with before/after evidence
+- [~] Profile-guided optimization with before/after evidence
 - [ ] Lab-only sqlmap/ZAP/ffuf/Hydra/k6 runbook and bypass regression log
 - [ ] Wazuh decoder/rules and Splunk saved searches
 

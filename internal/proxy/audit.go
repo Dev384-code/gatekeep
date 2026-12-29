@@ -1,0 +1,99 @@
+package proxy
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/Dev384-code/bulwark/internal/config"
+)
+
+// AuditRecord describes one administrative or automatic change.
+type AuditRecord struct {
+	Time   time.Time `json:"time"`
+	Actor  string    `json:"actor"`
+	Action string    `json:"action"`
+	Target string    `json:"target"`
+	Before any       `json:"before,omitempty"`
+	After  any       `json:"after,omitempty"`
+}
+
+func (g *Gateway) audit(actor, action, target string, before, after any) {
+	r := AuditRecord{time.Now().UTC(), actor, action, target, before, after}
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	g.audits = append(g.audits, r)
+	if len(g.audits) > 500 {
+		g.audits = slices.Clone(g.audits[len(g.audits)-500:])
+	}
+	if g.auditPath == "" {
+		return
+	}
+	line, err := json.Marshal(r)
+	if err == nil {
+		f, openErr := openAppend(g.auditPath)
+		if err = openErr; err == nil {
+			_, err = f.Write(append(line, '\n'))
+			if e := f.Close(); err == nil {
+				err = e
+			}
+		}
+	}
+	if err != nil {
+		slog.Error("audit write failed", "action", action, "error", err)
+	}
+}
+
+type policy struct {
+	Mode      string `json:"mode"`
+	Threshold int    `json:"threshold"`
+}
+
+// setPolicy changes a route's WAF policy until the next restart or file reload.
+func (g *Gateway) setPolicy(actor, name string, p policy) error {
+	g.reloadMu.Lock()
+	defer g.reloadMu.Unlock()
+	c := g.current.Load().config
+	c.Routes = slices.Clone(c.Routes)
+	i := slices.IndexFunc(c.Routes, func(r config.Route) bool { return r.Name == name })
+	if i < 0 || p.Mode == "" || p.Threshold == 0 {
+		return fmt.Errorf("unknown route or incomplete policy")
+	}
+	before := policy{c.Routes[i].WAFMode, c.Routes[i].WAFThreshold}
+	c.Routes[i].WAFMode, c.Routes[i].WAFThreshold = p.Mode, p.Threshold
+	if err := g.reload(&c); err != nil {
+		return err
+	}
+	g.audit(actor, "route_policy", name, before, p)
+	return nil
+}
+
+// openStorage loads history and starts persisting events and audit records.
+func (g *Gateway) openStorage(dir string) error {
+	j, recent, err := openJournal(dir)
+	if err != nil {
+		return err
+	}
+	g.state.journal = j
+	g.state.events = append(g.state.events, recent...)
+	g.auditPath = filepath.Join(dir, "audit.jsonl")
+	g.audits = readLines[AuditRecord](g.auditPath)
+	if len(g.audits) > 500 {
+		g.audits = g.audits[len(g.audits)-500:]
+	}
+	return nil
+}
+
+// StopStreams ends live admin streams so that server shutdown can complete.
+func (g *Gateway) StopStreams() { g.stopOnce.Do(func() { close(g.stopped) }) }
+
+// Close flushes stored events. Call it once, after the servers have stopped.
+func (g *Gateway) Close() {
+	g.StopStreams()
+	if g.state.journal != nil {
+		g.state.journal.close()
+	}
+}

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Watch publishes validated route changes. Listener and TLS changes require restart.
+// Watch publishes validated route changes. Listener, TLS and data_dir changes require restart.
 func Watch(ctx context.Context, path string, initial *Config, apply func(*Config) error) {
 	previous, err := os.ReadFile(path)
 	if err != nil {
@@ -37,8 +37,8 @@ func Watch(ctx context.Context, path string, initial *Config, apply func(*Config
 				slog.Error("config reload rejected", "error", err)
 				continue
 			}
-			if next.Listen != initial.Listen || next.AdminListen != initial.AdminListen || next.TLSCert != initial.TLSCert || next.TLSKey != initial.TLSKey {
-				slog.Error("config reload rejected: listener or TLS changes require restart")
+			if next.Listen != initial.Listen || next.AdminListen != initial.AdminListen || next.TLSCert != initial.TLSCert || next.TLSKey != initial.TLSKey || next.DataDir != initial.DataDir {
+				slog.Error("config reload rejected: listener, TLS or data_dir changes require restart")
 				continue
 			}
 			if err = apply(next); err != nil {

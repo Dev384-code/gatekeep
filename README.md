@@ -4,9 +4,17 @@ A Go API security gateway and local security lab, under active development from 
 
 ## Current state
 
-The foundation is implemented: reverse proxy, strict YAML configuration with file-watcher hot reload, longest-prefix routing, bounded request bodies, generated request IDs, forwarding-header sanitation, server and upstream timeouts, generic upstream error responses, structured logs, health checks, graceful shutdown, and a private demo target. Enforcement now includes per-route API key and JWT authentication with scopes, a starter 10-rule WAF, and process-local rate limits and bans. The admin listener has no login, limits are not shared between instances, and events are kept in memory only. Do not use this version to protect a real API.
+The foundation is implemented: reverse proxy, strict YAML configuration with file-watcher hot reload, longest-prefix routing, bounded request bodies, generated request IDs, forwarding-header sanitation, server and upstream timeouts, generic upstream error responses, structured logs, health checks, graceful shutdown, and a private demo target. Enforcement includes per-route API key and JWT authentication with scopes, a 10-rule WAF, rate limits, and automatic escalating bans. The dashboard has accounts with viewer, analyst and admin roles, an audit log, and live monitoring. Limits and bans are not shared between instances, and detection quality has not been measured. Do not use this version to protect a real API.
 
 The complete delivery checklist is in [docs/ROADMAP.md](docs/ROADMAP.md). Measured results will be published only after the evaluation harness has run.
+
+## Live demo (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1
+```
+
+This builds the gateway, starts it with the lab app, and prints the dashboard address, a generated admin password and an API key (saved in the ignored `bin/demo-credentials.txt`). In the dashboard, **Run demo** sends attack scenarios and **Start live traffic** sends a continuous mix; both go through the real gateway from simulated addresses and are labeled. Stop with `scripts/stop-demo.ps1`.
 
 ## Run with Docker
 
@@ -41,6 +49,31 @@ go run ./cmd/bulwark -config deploy/bulwark.local.yaml
 ```
 
 Local configuration binds both listeners to loopback. An optional TLS certificate and key can be set using `tls_cert` and `tls_key`; TLS then requires version 1.2 or newer.
+
+## Dashboard accounts
+
+Without configured users the admin API is closed. Create a hash (the password is read from standard input, at least 12 characters) and add the user:
+
+```powershell
+go run ./cmd/bulwark -hash-password
+```
+
+```yaml
+admin:
+  users:
+    - {name: alice, role: admin, password_hash: "<printed hash>"}   # viewer, analyst or admin
+data_dir: data          # optional: keep events and the audit log on disk
+detection:              # optional: these are the defaults
+  mode: ban             # or off
+  window_seconds: 60
+  auth_failures: 10     # per IP and window, before an automatic ban
+  not_found: 20         # distinct missing paths
+  waf_blocks: 10
+```
+
+Viewers read, analysts also manage bans and run tests, and admins also change WAF policy and read the audit log. Bans last 1, 5, 15, then 60 minutes. If clients reach the gateway through a proxy or Docker Desktop they share one address, and one attacker can get all of them banned; use `mode: off` there.
+
+A route can disable a rule that misfires: `waf_exclusions: [{rule: XSS-1001, field: query.html}]`.
 
 ## Authentication
 
@@ -88,6 +121,7 @@ python -m unittest discover -s vulnshop -p 'test_*.py'
 go build -o bin/bulwark.exe ./cmd/bulwark
 go build -o bin/devissuer.exe ./cmd/devissuer
 python scripts/smoke.py
+go run ./cmd/loadtest
 ```
 
 CI runs Go formatting, vet, race-enabled tests, Python fixture tests, Compose validation, and the gateway image build. A CI workflow file exists; no remote CI run has occurred yet. The smoke script starts the gateway, lab and development issuer on available localhost ports and stops them after verification. On Linux/macOS build to `bin/bulwark` and `bin/devissuer` instead.

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -32,6 +33,7 @@ type route struct {
 type snapshot struct {
 	routes []route
 	auth   *auth.Authenticator
+	config config.Config
 }
 
 // match returns the index of the longest matching route, or -1.
@@ -57,13 +59,36 @@ type Gateway struct {
 	current atomic.Pointer[snapshot]
 	client  *http.Client
 	state   *state
+
+	reloadMu  sync.Mutex
+	sessions  *sessions
+	auditMu   sync.Mutex
+	audits    []AuditRecord
+	auditPath string
+	stopped   chan struct{}
+	stopOnce  sync.Once
 }
 
 func New(c *config.Config) (*Gateway, error) {
-	g := &Gateway{state: newState(), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	return g, g.Reload(c)
+	g := &Gateway{state: newState(), sessions: newSessions(), stopped: make(chan struct{}), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if err := g.Reload(c); err != nil {
+		return nil, err
+	}
+	if c.DataDir != "" {
+		if err := g.openStorage(c.DataDir); err != nil {
+			return nil, err
+		}
+	}
+	return g, nil
 }
+
+// Reload atomically replaces the configuration, or leaves it unchanged on error.
 func (g *Gateway) Reload(c *config.Config) error {
+	g.reloadMu.Lock()
+	defer g.reloadMu.Unlock()
+	return g.reload(c)
+}
+func (g *Gateway) reload(c *config.Config) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
@@ -72,7 +97,7 @@ func (g *Gateway) Reload(c *config.Config) error {
 	if old != nil {
 		previous = old.auth
 	}
-	s := &snapshot{auth: auth.New(c.Auth, previous)}
+	s := &snapshot{auth: auth.New(c.Auth, previous), config: *c}
 	for _, r := range c.Routes {
 		u, _ := url.Parse(r.Upstream)
 		p := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
@@ -80,6 +105,7 @@ func (g *Gateway) Reload(c *config.Config) error {
 			for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "X-Request-ID", "X-Auth-Principal"} {
 				pr.Out.Header.Del(h)
 			}
+			stripSessionCookie(pr.Out.Header)
 			pr.SetXForwarded()
 			pr.Out.Header.Set("X-Request-ID", pr.In.Header.Get("X-Request-ID"))
 			if p, ok := pr.In.Context().Value(principalKey{}).(*auth.Principal); ok {
@@ -132,11 +158,14 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		ip = r.RemoteAddr
 	}
-	event := Event{Time: time.Now().UTC(), Method: r.Method, Path: r.URL.Path, Source: ip, Action: "allow", Matches: []waf.Match{}}
+	event := Event{Time: time.Now().UTC(), Method: r.Method, Path: r.URL.Path, Source: ip, Action: "allow", Matches: []waf.Match{}, Simulated: r.Context().Value(simulatedKey{}) != nil}
 	defer func() {
 		event.Status = tracked.status
 		event.Duration = float64(time.Since(start).Microseconds()) / 1000
-		g.state.record(event)
+		if ban := g.state.record(event, g.current.Load().config.Detection); ban != nil {
+			slog.Warn("automatic ban", "source", ban.IP, "reason", ban.Reason, "until", ban.Until)
+			g.audit("system:detector", "ban", ban.IP, nil, *ban)
+		}
 	}()
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -156,6 +185,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		slog.Info("request", "request_id", id, "method", r.Method, "duration_ms", time.Since(start).Milliseconds())
 	}()
+	if g.state.banned(ip) {
+		event.Action = "ban_block"
+		respond(w, 403, id)
+		return
+	}
 	snap := g.current.Load()
 	matched := snap.match(r.URL.Path)
 	// If an upstream would resolve this path to another route, that route's
@@ -171,11 +205,6 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	rt := snap.routes[matched]
 	event.Route = rt.Name
-	if g.state.banned(ip) {
-		event.Action = "ban_block"
-		respond(w, 403, id)
-		return
-	}
 	allowed, remaining, retry := g.state.limiter.Allow("ip:"+rt.Name+":"+ip, rt.RateCapacity, rt.RateRefill)
 	w.Header().Set("RateLimit-Limit", strconv.Itoa(rt.RateCapacity))
 	w.Header().Set("RateLimit-Remaining", strconv.Itoa(remaining))
@@ -230,7 +259,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if rt.WAFMode != "off" {
-		result, err := waf.Inspect(r, body, rt.WAFThreshold)
+		result, err := waf.Inspect(r, body, rt.WAFThreshold, rt.WAFExclusions...)
 		if err != nil {
 			event.Action = "inspection_error"
 			respond(w, 400, id)

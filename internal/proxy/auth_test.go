@@ -20,6 +20,7 @@ func TestRouteAuthentication(t *testing.T) {
 	}
 	// WAF off: path protection must not depend on it.
 	c := &config.Config{Listen: "127.0.0.1:1", AdminListen: "127.0.0.1:2",
+		Admin: config.Admin{Users: []config.AdminUser{{Name: "admin1", Role: "admin", PasswordHash: testHash()}}},
 		Auth: config.Auth{APIKeys: []config.APIKey{{ID: "ci", SHA256: hash, Scopes: []string{"read"}}},
 			JWT: &config.JWT{Issuer: "i", Audience: "a", JWKSURL: "http://127.0.0.1:1/jwks"}},
 		Routes: []config.Route{
@@ -100,9 +101,9 @@ func TestRouteAuthentication(t *testing.T) {
 		}
 	}
 	// Neither the key nor its hash appears in admin output.
+	s := signIn(t, g, "admin1")
 	for _, path := range []string{"/api/v1/events", "/api/v1/routes"} {
-		w := httptest.NewRecorder()
-		g.Admin().ServeHTTP(w, httptest.NewRequest("GET", "http://localhost"+path, nil))
+		w := s.do("GET", path, "")
 		if w.Code != 200 || strings.Contains(w.Body.String(), key) || strings.Contains(w.Body.String(), hash) {
 			t.Errorf("%s: status %d or credential leaked", path, w.Code)
 		}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"flag"
@@ -9,19 +10,32 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/Dev384-code/bulwark/internal/auth"
 	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/bulwark/internal/password"
 	"github.com/Dev384-code/bulwark/internal/proxy"
 )
 
 func main() {
 	path := flag.String("config", "deploy/bulwark.local.yaml", "configuration path")
 	generate := flag.Bool("generate-api-key", false, "print a new API key and its configuration hash, then exit")
+	hashPassword := flag.Bool("hash-password", false, "read an admin password from standard input, print its hash, then exit")
 	flag.Parse()
+	if *hashPassword {
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		hash, err := password.Hash(strings.TrimRight(line, "\r\n"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(hash)
+		return
+	}
 	if *generate {
 		key, hash, err := auth.GenerateAPIKey()
 		if err != nil {
@@ -65,6 +79,7 @@ func main() {
 	case err := <-failures:
 		slog.Error("server stopped", "error", err)
 	}
+	g.StopStreams()
 	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -79,4 +94,5 @@ func main() {
 		}(s)
 	}
 	wg.Wait()
+	g.Close()
 }

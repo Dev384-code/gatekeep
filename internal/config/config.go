@@ -9,28 +9,35 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Dev384-code/bulwark/internal/waf"
 )
 
 type Route struct {
-	Name         string  `yaml:"name"`
-	PathPrefix   string  `yaml:"path_prefix"`
-	Upstream     string  `yaml:"upstream"`
-	MaxBodyBytes int64   `yaml:"max_body_bytes"`
-	WAFMode      string  `yaml:"waf_mode"`
-	WAFThreshold int     `yaml:"waf_threshold"`
-	RateCapacity int     `yaml:"rate_capacity"`
-	RateRefill   float64 `yaml:"rate_refill"`
-	Auth         string  `yaml:"auth"`
+	Name          string          `yaml:"name"`
+	PathPrefix    string          `yaml:"path_prefix"`
+	Upstream      string          `yaml:"upstream"`
+	MaxBodyBytes  int64           `yaml:"max_body_bytes"`
+	WAFMode       string          `yaml:"waf_mode"`
+	WAFThreshold  int             `yaml:"waf_threshold"`
+	WAFExclusions []waf.Exclusion `yaml:"waf_exclusions"`
+	RateCapacity  int             `yaml:"rate_capacity"`
+	RateRefill    float64         `yaml:"rate_refill"`
+	Auth          string          `yaml:"auth"`
 	// Scopes maps an HTTP method, or "*", to the scopes it requires.
 	Scopes map[string][]string `yaml:"scopes"`
 }
 type Config struct {
-	Listen      string  `yaml:"listen"`
-	AdminListen string  `yaml:"admin_listen"`
-	TLSCert     string  `yaml:"tls_cert"`
-	TLSKey      string  `yaml:"tls_key"`
-	Auth        Auth    `yaml:"auth"`
-	Routes      []Route `yaml:"routes"`
+	Listen      string `yaml:"listen"`
+	AdminListen string `yaml:"admin_listen"`
+	TLSCert     string `yaml:"tls_cert"`
+	TLSKey      string `yaml:"tls_key"`
+	// DataDir stores events and audit records; empty keeps them in memory.
+	DataDir   string    `yaml:"data_dir"`
+	Admin     Admin     `yaml:"admin"`
+	Detection Detection `yaml:"detection"`
+	Auth      Auth      `yaml:"auth"`
+	Routes    []Route   `yaml:"routes"`
 }
 
 func Load(path string) (*Config, error) {
@@ -69,8 +76,10 @@ func (c *Config) Validate() error {
 	if len(c.Routes) == 0 {
 		return fmt.Errorf("at least one route required")
 	}
-	if err := c.Auth.validate(); err != nil {
-		return err
+	for _, validate := range []func() error{c.Auth.validate, c.Admin.validate, c.Detection.validate} {
+		if err := validate(); err != nil {
+			return err
+		}
 	}
 	names := map[string]bool{}
 	prefixes := map[string]bool{}
@@ -85,6 +94,9 @@ func (c *Config) Validate() error {
 		}
 		names[r.Name] = true
 		if err := r.validateAuth(&c.Auth); err != nil {
+			return err
+		}
+		if err := r.validateExclusions(); err != nil {
 			return err
 		}
 		if r.WAFMode == "" {

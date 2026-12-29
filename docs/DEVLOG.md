@@ -18,3 +18,6 @@
 - Refused paths that resolve to a different route, which would otherwise bypass a protected route nested under a public one.
 - Go tests, vet, Python tests and the extended smoke test passed on Windows. Coverage: auth 93.8%, config 73.0%, proxy 66.8%. Race tests need cgo, which is unavailable locally; Docker and remote CI remain unrun.
 - Corrected README, architecture and threat-model statements that predated the WAF, limiter and dashboard.
+- Added dashboard sign-in with roles, CSRF protection and an audit log; runtime WAF policy changes; automatic escalating bans; on-disk events that survive restart; latency metrics; and labeled live demo traffic.
+- Closed WAF bypasses: duplicate JSON keys, malformed percent escapes, comments inside or between keywords, fullwidth characters, JSON sent under another content type, compressed bodies, unusual charsets, and multipart fields.
+- Go, Python and smoke tests passed; the prefilter was fuzzed for 15 seconds; the dashboard was exercised in headless Chrome at desktop and mobile sizes.
