@@ -150,7 +150,7 @@ function enter(session) {
 $('signout').onclick = async () => { try { await api('logout', {}); } catch { /* leaving anyway */ } if (me) leave('You are signed out.'); };
 
 // Pages
-const loaders = { bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
+const loaders = { accuracy: loadAccuracy, bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
 function route() {
   if (!me) return;
   const link = [...all('.top nav a')].find(a => a.hash === location.hash && !a.hidden), page = link ? link.hash.slice(1) : 'overview';
@@ -318,6 +318,27 @@ $('tester').onsubmit = attempt(async () => {
   const r = await api('rules/test', { payload: $('payload').value });
   $('verdict').replaceChildren(el('h2', {}, el('span', { className: 'key ' + (r.blocked ? 'stop' : 'pass') }), r.blocked ? 'This would be blocked' : 'This would get through'), el('p', { className: 'none', textContent: `Score ${r.score}. The default limit is 5.` }), ...r.matches.map(m => el('p', { textContent: `${m.rule_id}: ${m.name}` })));
 });
+
+// Accuracy
+const ATTACKS = { cmdexe: 'Command injection', log4shell: 'Log4Shell', shellshock: 'Shellshock', sqli: 'SQL injection', traversal: 'Path traversal', xss: 'Cross-site scripting', xxe: 'XML external entity' };
+async function loadAccuracy() {
+  const { measured, sets } = await api('accuracy'), { holdout, independent } = sets;
+  const percent = (n, total, digits = 1) => (n / total * 100).toFixed(digits) + '%';
+  const caught = (set, key = 'refused') => { const kinds = Object.values(set.attacks); return percent(kinds.reduce((n, a) => n + a[key], 0), kinds.reduce((n, a) => n + a.total, 0)); };
+  const count = set => Object.values(set.attacks).reduce((n, a) => n + a.total, 0).toLocaleString();
+  $('accuracy-lede').textContent = `How well the rules tell attacks from normal requests. Measured ${new Date(measured + 'T00:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}.`;
+  const normal = holdout.normal;
+  $('accuracy-figures').replaceChildren(...[
+    ['Unseen attacks caught', caught(holdout), `of ${count(holdout)}, was ${caught(holdout, 'before')}`],
+    ['Normal requests wrongly refused', percent(normal.refused, normal.total, 2), `${normal.refused} of ${normal.total.toLocaleString()}, was ${percent(normal.before, normal.total, 2)}`],
+    ['Caught from another project', caught(independent), `of ${count(independent)}, was ${caught(independent, 'before')}`],
+  ].map(([label, value, detail]) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: value }), el('dd', { className: 'detail', textContent: detail }))));
+  for (const [name, set] of Object.entries(sets)) {
+    $('accuracy-' + name).replaceChildren(...Object.entries(set.attacks).sort((a, b) => b[1].total - a[1].total).map(([kind, a]) => el('div', { className: 'bar rate', title: `Earlier rules: ${percent(a.before, a.total)}` },
+      el('span', { textContent: ATTACKS[kind] || kind }), el('span', {}, el('b', { textContent: percent(a.refused, a.total) }), ` ${a.refused.toLocaleString()} of ${a.total.toLocaleString()}`),
+      svg('svg', { role: 'img', 'aria-label': `Earlier rules caught ${percent(a.before, a.total)}` }, svg('rect', { class: 'track', y: 4, width: '100%', height: 6, rx: 3 }), svg('rect', { class: 'fill', y: 4, width: percent(a.refused, a.total), height: 6, rx: 3 }), svg('rect', { class: 'then', x: percent(a.before, a.total), width: 2, height: 14 })))));
+  }
+}
 
 // Bans, routes, people and audit
 async function loadBans() {

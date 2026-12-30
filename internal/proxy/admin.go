@@ -22,6 +22,11 @@ import (
 //go:embed dashboard/*
 var dashboard embed.FS
 
+// accuracy holds the measured detection results; see docs/EVALUATION.md.
+//
+//go:embed accuracy.json
+var accuracy json.RawMessage
+
 type Event struct {
 	Time      time.Time   `json:"time"`
 	RequestID string      `json:"request_id"`
@@ -201,6 +206,7 @@ func (g *Gateway) Admin() http.Handler {
 		}
 		writeJSON(w, out)
 	})
+	mux.HandleFunc("GET /api/v1/accuracy", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, accuracy) })
 	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, waf.Rules()) })
 	mux.HandleFunc("GET /api/v1/routes", func(w http.ResponseWriter, r *http.Request) {
 		routes := []any{}

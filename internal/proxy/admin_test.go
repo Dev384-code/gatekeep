@@ -124,6 +124,7 @@ func TestAdminAuthorization(t *testing.T) {
 		{"GET", "/api/v1/events", "", [4]int{401, 200, 200, 200}},
 		{"GET", "/api/v1/stats/summary", "", [4]int{401, 200, 200, 200}},
 		{"GET", "/api/v1/rules", "", [4]int{401, 200, 200, 200}},
+		{"GET", "/api/v1/accuracy", "", [4]int{401, 200, 200, 200}},
 		{"GET", "/api/v1/routes", "", [4]int{401, 200, 200, 200}},
 		{"GET", "/api/v1/bans", "", [4]int{401, 200, 200, 200}},
 		{"GET", "/api/v1/audit", "", [4]int{401, 403, 403, 200}},

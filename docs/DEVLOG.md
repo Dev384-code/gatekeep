@@ -22,3 +22,11 @@
 - Closed WAF bypasses: duplicate JSON keys, malformed percent escapes, comments inside or between keywords, fullwidth characters, JSON sent under another content type, compressed bodies, unusual charsets, and multipart fields.
 - Go, Python and smoke tests passed; the prefilter was fuzzed for 15 seconds; the dashboard was exercised in headless Chrome at desktop and mobile sizes.
 - Rebuilt the dashboard around a live 3D star fort, with new sign-in and sign-up pages, day and night themes, and admin-approved accounts.
+
+## 2026-12-30
+
+- Added a corpus downloader and an evaluation tool, and measured the WAF for the first time. The original rules caught 84% of held-back attacks and wrongly refused 4.7% of normal requests.
+- Rewrote the rules using only the tuning half, then measured the held-back half once: 97.8% caught, 0.31% wrongly refused. A separate project's attack list gave 73.4%, below the 95% target.
+- Cookies are now inspected one at a time, raw binary bodies may contain null bytes, and queries containing semicolons are inspected and forwarded unchanged instead of refused.
+- Fixed the rate limiter refusing every new address once it tracked 10,000. It now drops the entry closest to refilled.
+- Added the dashboard's Accuracy page.

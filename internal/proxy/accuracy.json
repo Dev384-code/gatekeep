@@ -1,0 +1,74 @@
+{
+  "measured": "2026-12-30",
+  "sets": {
+    "holdout": {
+      "attacks": {
+        "cmdexe": {
+          "total": 1238,
+          "refused": 1208,
+          "before": 1058
+        },
+        "log4shell": {
+          "total": 102,
+          "refused": 98,
+          "before": 4
+        },
+        "shellshock": {
+          "total": 34,
+          "refused": 32,
+          "before": 20
+        },
+        "sqli": {
+          "total": 458,
+          "refused": 414,
+          "before": 266
+        },
+        "traversal": {
+          "total": 14206,
+          "refused": 13506,
+          "before": 9418
+        },
+        "xss": {
+          "total": 20676,
+          "refused": 20642,
+          "before": 20156
+        },
+        "xxe": {
+          "total": 34,
+          "refused": 34,
+          "before": 24
+        }
+      },
+      "normal": {
+        "total": 10783,
+        "refused": 33,
+        "before": 510,
+        "sites": 54
+      }
+    },
+    "independent": {
+      "attacks": {
+        "cmdexe": {
+          "total": 478,
+          "refused": 384,
+          "before": 115
+        },
+        "sqli": {
+          "total": 960,
+          "refused": 937,
+          "before": 643
+        },
+        "traversal": {
+          "total": 946,
+          "refused": 335,
+          "before": 290
+        },
+        "xss": {
+          "total": 397,
+          "refused": 385,
+          "before": 349
+        }
+      }
+    }
+  }
+}

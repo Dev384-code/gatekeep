@@ -4,9 +4,9 @@ A Go API security gateway and local security lab, under active development from 
 
 ## Current state
 
-The foundation is implemented: reverse proxy, strict YAML configuration with file-watcher hot reload, longest-prefix routing, bounded request bodies, generated request IDs, forwarding-header sanitation, server and upstream timeouts, generic upstream error responses, structured logs, health checks, graceful shutdown, and a private demo target. Enforcement includes per-route API key and JWT authentication with scopes, a 10-rule WAF, rate limits, and automatic escalating bans. The dashboard has accounts with viewer, analyst and admin roles, an audit log, and live monitoring. Limits and bans are not shared between instances, and detection quality has not been measured. Do not use this version to protect a real API.
+The foundation is implemented: reverse proxy, strict YAML configuration with file-watcher hot reload, longest-prefix routing, bounded request bodies, generated request IDs, forwarding-header sanitation, server and upstream timeouts, generic upstream error responses, structured logs, health checks, graceful shutdown, and a private demo target. Enforcement includes per-route API key and JWT authentication with scopes, a 21-rule WAF, rate limits, and automatic escalating bans. The dashboard has accounts with viewer, analyst and admin roles, an audit log, and live monitoring. On attacks held back from tuning the WAF caught 97.8% and wrongly refused 0.31% of normal requests; on a separate project's attack list it caught 73.4% ([details and limits](docs/EVALUATION.md)). Limits and bans are not shared between instances. Do not use this version to protect a real API.
 
-The complete delivery checklist is in [docs/ROADMAP.md](docs/ROADMAP.md). Measured results will be published only after the evaluation harness has run.
+The complete delivery checklist is in [docs/ROADMAP.md](docs/ROADMAP.md). Measured results are in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Live demo (Windows)
 

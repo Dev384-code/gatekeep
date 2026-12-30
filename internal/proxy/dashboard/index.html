@@ -64,7 +64,7 @@
   <header class="top">
     <a class="brand" href="#overview"><svg><use href="#mark"/></svg>Bulwark</a>
     <nav aria-label="Main">
-      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#rules">Rules</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a>
+      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a>
     </nav>
     <div class="top-end">
       <span class="link-state" id="connection" role="status">Connecting</span>
@@ -119,6 +119,17 @@
         <section class="panel tester" data-role="analyst"><form id="tester"><label for="payload">Payload</label><textarea id="payload" spellcheck="false" rows="5">' OR 1=1 --</textarea><div class="samples" id="samples"></div><button class="primary">Test payload</button></form><div id="verdict" role="status"></div></section>
         <section class="panel"><div id="rule-list" class="rows"></div></section>
       </div>
+    </section>
+
+    <section id="accuracy" class="page" hidden>
+      <h1>Accuracy</h1><p class="lede" id="accuracy-lede"></p>
+      <dl class="figures three" id="accuracy-figures"></dl>
+      <div class="split even">
+        <section class="panel"><header><div><h2>Unseen attacks</h2><p>Held back while the rules were being improved</p></div></header><p class="legend"><span class="swatch"></span>Caught now<span class="was"></span>Caught by the earlier rules</p><div id="accuracy-holdout" class="bars"></div></section>
+        <section class="panel"><header><div><h2>Attacks from another project</h2><p>A separate list, never used to improve the rules</p></div></header><p class="legend"><span class="swatch"></span>Caught now<span class="was"></span>Caught by the earlier rules</p><div id="accuracy-independent" class="bars"></div>
+          <p class="aside">Most path traversal misses here only name a file, such as a server log, without climbing out of a folder.</p></section>
+      </div>
+      <section class="panel prose"><h2>How to read this</h2><p>These are results from recorded requests replayed on this computer, not from your live traffic. The attacks are published examples and many are close variations of each other, so new or targeted attacks may be caught less often. The normal requests come from a sample of public websites; your own application may differ.</p></section>
     </section>
 
     <section id="bans" class="page" hidden>

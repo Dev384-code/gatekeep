@@ -1,10 +1,10 @@
 # Blueprint implementation checklist
 
-Status as of 2026-12-29: **33 complete, 26 partial, 21 pending** across 80 grouped v1 checklist items. Optional stretch goals are excluded. These groups differ in size, so the counts are not an effort estimate.
+Status as of 2026-12-30: **34 complete, 27 partial, 19 pending** across 80 grouped v1 checklist items. Optional stretch goals are excluded. These groups differ in size, so the counts are not an effort estimate.
 
-Legend: `[x]` implemented, `[~]` partially implemented, `[ ]` pending. Source implementation does not imply Docker, remote CI, browser QA or performance verification. No target metric is a measured result.
+Legend: `[x]` implemented, `[~]` partially implemented, `[ ]` pending. Source implementation does not imply Docker, remote CI, browser QA or performance verification. Measured results are in EVALUATION.md.
 
-Partial implementation details: rate limits and bans are process-local, not Redis-backed; brute-force detection counts failures per IP, so attacks spread over many addresses are not detected; the WAF has 10 hard-coded regex rules rather than YAML packs, tokenizers or paranoia levels; events are batched to rotating JSON-lines files rather than PostgreSQL/ECS; event search has filters but no pagination; policy changes are runtime-only and rules cannot be edited; there is no OpenAPI document; the dashboard is embedded HTML/CSS/JavaScript, not the React stack; load results are closed-loop from an in-process tool, not k6 at fixed rates. The lab app stays on the Python standard library instead of FastAPI. The dashboard was checked in headless Chrome with software rendering. Docker, the race detector and remote CI have not been run.
+Partial implementation details: rate limits and bans are process-local, not Redis-backed; brute-force detection counts failures per IP, so attacks spread over many addresses are not detected; the WAF has 21 hard-coded regex rules rather than YAML packs, tokenizers or paranoia levels; events are batched to rotating JSON-lines files rather than PostgreSQL/ECS; event search has filters but no pagination; policy changes are runtime-only and rules cannot be edited; there is no OpenAPI document; the dashboard is embedded HTML/CSS/JavaScript, not the React stack; load results are closed-loop from an in-process tool, not k6 at fixed rates. The lab app stays on the Python standard library instead of FastAPI. The dashboard was checked in headless Chrome with software rendering. Docker, the race detector and remote CI have not been run.
 
 ## 1. Foundation
 
@@ -89,8 +89,8 @@ Partial implementation details: rate limits and bans are process-local, not Redi
 
 - [~] Core unit coverage >=80%; race, native fuzz, rule self-tests
 - [~] Real Redis/PostgreSQL integration tests and full-stack e2e
-- [ ] >=2,000 labeled attacks, >=5,000 benign requests with sources/licenses
-- [ ] Corpus replay and generated per-category TPR/FPR/precision/F1 report
+- [x] >=2,000 labeled attacks, >=5,000 benign requests with sources/licenses
+- [~] Corpus replay and generated per-category TPR/FPR/precision/F1 report
 - [ ] Coraza/CRS PL1 and PL2 baseline; normalization/scoring ablations
 - [~] Echo upstream and k6 direct/checks-off/checks-on scenarios
 - [ ] 250/500/1,000/2,000 req/s; p50/p95/p99, errors, CPU/memory
