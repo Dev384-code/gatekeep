@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestConcurrentCapacity(t *testing.T) {
@@ -47,5 +48,28 @@ func TestFloodOfKeys(t *testing.T) {
 	}
 	if ok, _, _ := l.Allow("throttled", 10, 0.001); ok {
 		t.Fatal("flood reset a throttled key")
+	}
+}
+
+func TestWindows(t *testing.T) {
+	w, now := NewWindows(), time.Now()
+	for i, want := range []int{1, 2, 3} {
+		if n := w.Count("a", "", time.Minute, now.Add(time.Duration(i)*20*time.Second)); n != want {
+			t.Errorf("%d, want %d", n, want)
+		}
+	}
+	// The first is now a minute old.
+	if n := w.Count("a", "", time.Minute, now.Add(time.Minute)); n != 3 {
+		t.Errorf("sliding window holds %d", n)
+	}
+	w.Count("b", "x", time.Minute, now)
+	if n := w.Count("b", "x", time.Minute, now); n != 1 {
+		t.Errorf("distinct members %d", n)
+	}
+	for i := range maxWindows + 100 {
+		w.Count(strconv.Itoa(i), "", time.Minute, now)
+	}
+	if len(w.entries) > maxWindows {
+		t.Errorf("%d windows", len(w.entries))
 	}
 }
