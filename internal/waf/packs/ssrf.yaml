@@ -1,0 +1,37 @@
+# Server-side request forgery. The fields are described in internal/waf/rules.go.
+- id: SSRF-1001
+  name: Internal network URL
+  category: SSRF
+  owasp: "A10:2021 Server-Side Request Forgery"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)https?://(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|169\.254\.169\.254|10(?:\.\d+){3}|192\.168(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2}|\[::1\])(?:[:/]|$)'
+  needs: ['http']
+  tests:
+    match:
+      - 'http://169.254.169.254/latest/'
+      - 'http://localhost:8080/'
+    no_match:
+      - 'https://example.com/products'
+      - 'http://10.example.com/'
+- id: SSRF-1002
+  name: Disguised internal address or unusual scheme
+  category: SSRF
+  owasp: "A10:2021 Server-Side Request Forgery"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:https?://(?:0x[0-9a-f]{1,8}|0[0-7]{8,11}|\d{8,10}|0177(?:\.\d+){1,3}|127\.\d+|0|\[(?:::|0*:)+(?:ffff:)?[0-9a-f:.]*\]|metadata\.google\.internal|metadata|[\w.-]*\.(?:nip\.io|sslip\.io|localtest\.me|lvh\.me))(?:[:/?#]|$)|\b(?:gopher|dict|ldaps?|tftp|netdoc)://)'
+  needs: ['://']
+  tests:
+    match:
+      - 'http://2130706433/'
+      - 'http://0x7f000001/'
+      - 'gopher://x:6379/_'
+      - 'http://metadata.google.internal/x'
+    no_match:
+      - 'https://example.com/12345678'
+      - 'http://metadata-shop.com/'

@@ -1,0 +1,116 @@
+# Path traversal and local file inclusion. The fields are described in internal/waf/rules.go.
+- id: PATH-1001
+  name: Path traversal
+  category: Path traversal
+  owasp: "A01:2021 Broken Access Control"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?:(?:^|[^.])\.[\x00-\x1f\x7f^?]{0,3}\.[\x00-\x1f\x7f\x{fffd}^?]{0,8}[/\\]|\.{4,}(?://|\\\\))'
+  needs: ['.']
+  also: ['/', '\']
+  tests:
+    match:
+      - '../../x'
+      - '%252e%252e%252fx'
+      - '..%c0%afx'
+    no_match:
+      - 'wait... what'
+      - 'v1.2/readme'
+- id: PATH-1002
+  name: Sensitive system file
+  category: Path traversal
+  owasp: "A01:2021 Broken Access Control"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:(?:\b|%\w\w)etc(?:%\w\w|[^\w\s]){1,40}(?:passwd|shadow|hosts|issue|group|sudoers|crontab|ssh|apache2|httpd|mysql)\b|boot\.ini\b|\bwin\.ini\b|windows(?:%\w\w|[^\w\s]){1,40}(?:system32|win\.ini|repair)\b|[/\\]proc[/\\](?:self|version|\d+)\b|\bweb-inf\b|\bphp://(?:filter|input)|\b(?:file|expect|phar|zip)://)'
+  needs: ['etc', 'boot.ini', 'win.ini', 'windows', 'proc', 'web-inf', '://']
+  tests:
+    match:
+      - '/etc/passwd'
+      - 'c:\windows\system32\x'
+      - 'php://filter/x'
+    no_match:
+      - 'etc. and more'
+      - 'windows are clean'
+# Slashes and backslashes are the same here, and a value may omit the first one.
+- id: PATH-1003
+  name: Well-known sensitive file
+  category: Path traversal
+  owasp: "A01:2021 Broken Access Control"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: words
+  words:
+    - '/.htpasswd'
+    - '/.htaccess'
+    - '/.bash_history'
+    - '/.ssh/'
+    - '/id_rsa'
+    - '/.git/config'
+    - '/.env'
+    - '/.aws/credentials'
+    - '/.my.cnf'
+    - '/.netrc'
+    - '/.mysql_history'
+    - '/var/log/'
+    - '/var/mail/'
+    - '/var/spool/cron'
+    - '/var/lib/mysql/'
+    - '/var/run/secrets'
+    - '/access_log'
+    - '/access.log'
+    - '/error_log'
+    - '/error.log'
+    - '/httpd.conf'
+    - '/apache2.conf'
+    - '/nginx.conf'
+    - '/php.ini'
+    - '/my.cnf'
+    - '/my.ini'
+    - '/proftpd.conf'
+    - '/pure-ftpd'
+    - '/vsftpd.conf'
+    - '/sshd_config'
+    - '/grub.conf'
+    - '/fstab'
+    - '/usr/local/apache'
+    - '/usr/local/etc/'
+    - '/usr/local/php'
+    - '/opt/lampp/'
+    - '/xampp/'
+    - '/inetpub/'
+    - '/winnt/'
+    - '/global.asa'
+    - '/web.config'
+    - '/unattend.xml'
+    - '/ntuser.dat'
+    - '/repair/sam'
+    - '/sysprep.inf'
+    - '/wp-config.php'
+    - '/config.inc.php'
+    - '/etc/init.d/'
+    - '/etc/rc.d/'
+    - '/etc/apt/'
+    - '/etc/nginx/'
+    - '/etc/ssl/'
+    - '/etc/cron.d/'
+    - '/etc/hostname'
+    - '/etc/resolv.conf'
+    - '/etc/fstab'
+    - '/etc/environment'
+    - '/etc/profile'
+    - '/etc/redhat-release'
+    - '/etc/os-release'
+  tests:
+    match:
+      - '/var/log/apache/x'
+      - 'c:\xampp\x'
+      - '.htpasswd'
+    no_match:
+      - 'my.ini.txt notes'
+      - 'environment'

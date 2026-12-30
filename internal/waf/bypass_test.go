@@ -119,7 +119,7 @@ func TestCorpusLessons(t *testing.T) {
 
 func TestExclusions(t *testing.T) {
 	r := httptest.NewRequest("GET", "/x?html=%3Cscript%3E&other=1", nil)
-	if got, _ := Inspect(r, nil, 5, Exclusion{"XSS-1001", "query.html"}); got.Blocked {
+	if got, _ := Inspect(r, nil, 5, Exclusion{"XSS-1001", "query.html"}, Exclusion{"XSS-1004", "query.html"}); got.Blocked {
 		t.Error("exclusion ignored")
 	}
 	if got, _ := Inspect(r, nil, 5, Exclusion{"XSS-1001", "query.other"}); !got.Blocked {
@@ -145,9 +145,10 @@ func FuzzPrefilter(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, v := range variants(s) {
-			for i := range rules {
-				if rules[i].re.MatchString(v) && !rules[i].matches(v) {
-					t.Fatalf("%s skipped for %q", rules[i].ID, v)
+			for i := range builtin.rules {
+				r := &builtin.rules[i]
+				if _, found := r.find(v); r.Operator == "regex" && !found && r.re.MatchString(v) {
+					t.Fatalf("%s skipped for %q", r.ID, v)
 				}
 			}
 		}

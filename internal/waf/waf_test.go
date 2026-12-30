@@ -1,10 +1,19 @@
 package waf
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+// Inspect and InspectFields use the built-in rules at the default level.
+func Inspect(r *http.Request, body []byte, threshold int, x ...Exclusion) (Result, error) {
+	return Default().Inspect(r, body, Options{Threshold: threshold, Exclusions: x})
+}
+func InspectFields(values map[string]string, threshold int) Result {
+	return Default().InspectFields(values, Options{Threshold: threshold})
+}
 
 func TestRules(t *testing.T) {
 	for _, payload := range []string{"' OR 1=1 --", "1 UNION SELECT password FROM users", "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "%252e%252e%252fetc/passwd", "; whoami", "http://169.254.169.254/latest/meta-data/", "sqlmap/1.8", "%00", "; drop table users"} {

@@ -1,0 +1,83 @@
+# Protocol anomalies, XML entities and scanners. The fields are described in internal/waf/rules.go.
+- id: PROTO-1001
+  name: Null byte
+  category: Protocol anomaly
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '\x00'
+  needs: ["\0"]
+  tests:
+    match:
+      - 'a%00b'
+    no_match:
+      - 'a b'
+- id: XXE-1001
+  name: XML external entity
+  category: XML external entity
+  owasp: "A05:2021 Security Misconfiguration"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:<!entity\b|<!doctype[^>\[]*(?:\[|\bsystem\b)|\bxi:include\b|[+ ]adwaiq-)'
+  needs: ['<!', 'xi:include', '+adwaiq-', ' adwaiq-']
+  tests:
+    match:
+      - '<!DOCTYPE a [<!ENTITY b SYSTEM ''x''>]>'
+    no_match:
+      - '<!DOCTYPE html>'
+- id: SCAN-1001
+  name: Known scanner fingerprint
+  category: Scanner
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1595.002
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)\b(?:sqlmap|nikto|nuclei|masscan|acunetix)\b'
+  needs: ['sqlmap', 'nikto', 'nuclei', 'masscan', 'acunetix']
+  tests:
+    match:
+      - 'sqlmap/1.8'
+      - 'Nikto/2.5'
+    no_match:
+      - 'Mozilla/5.0'
+- id: PROTO-1002
+  name: Encoded more than four times
+  category: Protocol anomaly
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1190
+  severity: warning
+  paranoia: 1
+  operator: structure
+  check: still_encoded
+- id: PROTO-1003
+  name: Too many parameters
+  category: Protocol anomaly
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1190
+  severity: warning
+  paranoia: 1
+  operator: structure
+  check: many_parameters
+- id: PROTO-1004
+  name: Repeated parameter
+  category: Protocol anomaly
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1190
+  severity: notice
+  paranoia: 1
+  operator: structure
+  check: repeated_parameter
+- id: PROTO-1005
+  name: Body without a content type
+  category: Protocol anomaly
+  owasp: "API8:2023 Security Misconfiguration"
+  mitre: T1190
+  severity: notice
+  paranoia: 1
+  operator: structure
+  check: untyped_body

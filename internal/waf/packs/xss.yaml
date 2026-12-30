@@ -1,0 +1,103 @@
+# Cross-site scripting. The fields are described in internal/waf/rules.go.
+- id: XSS-1001
+  name: Executable HTML tag
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)<\s*/?\s*(?:script|iframe|object|embed|svg|applet|base\s|meta\s+http|link\s+rel\s*=\s*[''"]?(?:stylesheet|import)[^>]*(?:javascript|https?):)'
+  needs: ['<']
+  tests:
+    match:
+      - '<script>alert(1)</script>'
+      - '<svg/onload=x>'
+      - '< iframe src=x>'
+    no_match:
+      - 'a < b'
+      - 'the script was good'
+- id: XSS-1002
+  name: HTML event handler or script URI
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:<[^>]*[\s"''/]on[a-z]{3,40}\s*=|(?:^|[\s"''/>])on[a-z]{3,40}\s*=\s*[''"]?[^&''"<>]{0,60}[(\x60]|(?:java|vb|live)script\s*:|-moz-binding|\bexpression\s*\(\s*[''"(]?(?:alert|prompt|confirm|document|window|eval)|<style[^>]*(?:javascript|@import)|<style[^<]*(?:javascript:|@import\s*[''"(]))'
+  needs: ['on', 'script', '-moz-binding', 'expression', '<style']
+  also: ['=', ':', '-moz-binding', '(', '<style']
+  tests:
+    match:
+      - '<img src=x onerror=alert(1)>'
+      - 'javascript:alert(1)'
+      - '" onfocus="alert(1)'
+    no_match:
+      - 'on time = good'
+      - 'learn javascript today'
+- id: XSS-1003
+  name: Script calling browser functions
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:(?:^|[^.\w])(?:alert|prompt|confirm)\s*(?:\?\.)?\s*[(\x60]\s*(?:[''"/\d)]|document|string|xss)|\bdocument\s*\.\s*(?:cookie|write|vulnerable)\b\s*[=(]|\bstring\s*\.\s*fromcharcode\s*\()'
+  needs: ['alert', 'prompt', 'confirm', 'document', 'fromcharcode']
+  tests:
+    match:
+      - 'alert(1)'
+      - 'document.cookie=1'
+    no_match:
+      - 'stay alert (please)'
+      - 'a document cookie recipe'
+- id: XSS-1004
+  name: HTML injection token pattern
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: libinjection_xss
+  tests:
+    match:
+      - '<a href="javascript:x">'
+      - '<img onerror=x>'
+    no_match:
+      - 'a < b'
+      - 'I <3 this'
+- id: XSS-2001
+  name: Any HTML tag
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: warning
+  paranoia: 2
+  operator: regex
+  pattern: '</?[a-zA-Z][a-zA-Z0-9]*(?:[\s/][^<]*)?>'
+  needs: ['<']
+  tests:
+    match:
+      - '<b>x</b>'
+      - '<a href=x>'
+    no_match:
+      - 'a < b > c'
+      - 'I <3 this'
+- id: XSS-2002
+  name: Script object access
+  category: Cross-site scripting
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: warning
+  paranoia: 2
+  operator: regex
+  pattern: '(?i)\b(?:window|document|self|top|globalthis)\s*(?:\.|\[)\s*[\w\''"]'
+  needs: ['window', 'document', 'self', 'top', 'globalthis']
+  tests:
+    match:
+      - 'window[''x'']'
+      - 'document.body'
+    no_match:
+      - 'a clean window'

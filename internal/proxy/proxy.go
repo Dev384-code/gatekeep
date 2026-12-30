@@ -59,6 +59,7 @@ type Gateway struct {
 	current atomic.Pointer[snapshot]
 	client  *http.Client
 	state   *state
+	rules   atomic.Pointer[waf.Engine]
 
 	reloadMu  sync.Mutex
 	sessions  *sessions
@@ -72,6 +73,7 @@ type Gateway struct {
 
 func New(c *config.Config) (*Gateway, error) {
 	g := &Gateway{state: newState(), sessions: newSessions(), stopped: make(chan struct{}), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	g.rules.Store(waf.Default())
 	if err := g.Reload(c); err != nil {
 		return nil, err
 	}
@@ -263,7 +265,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if rt.WAFMode != "off" {
-		result, err := waf.Inspect(r, body, rt.WAFThreshold, rt.WAFExclusions...)
+		result, err := g.rules.Load().Inspect(r, body, waf.Options{Threshold: rt.WAFThreshold, Paranoia: rt.WAFParanoia, Exclusions: rt.WAFExclusions})
 		if err != nil {
 			event.Action = "inspection_error"
 			respond(w, 400, id)

@@ -84,6 +84,7 @@ func build(r record) (*http.Request, error) {
 
 func main() {
 	threshold := flag.Int("threshold", 5, "WAF score threshold")
+	paranoia := flag.Int("paranoia", 1, "WAF paranoia level, 1 to 3")
 	only := flag.String("set", "", "comma-separated sets to run; empty runs all")
 	misses := flag.String("misses", "", "write wrongly judged requests to this file")
 	out := flag.String("out", "", "write the results as JSON to this file")
@@ -93,7 +94,7 @@ func main() {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(io.Discard, r.Body) }))
 	defer upstream.Close()
 	g, err := proxy.New(&config.Config{Listen: "127.0.0.1:1", AdminListen: "127.0.0.1:2", Detection: config.Detection{Mode: "off"},
-		Routes: []config.Route{{Name: "all", PathPrefix: "/", Upstream: upstream.URL, WAFThreshold: *threshold, MaxBodyBytes: 16 << 20, RateCapacity: 10000, RateRefill: 10000}}})
+		Routes: []config.Route{{Name: "all", PathPrefix: "/", Upstream: upstream.URL, WAFThreshold: *threshold, WAFParanoia: *paranoia, MaxBodyBytes: 16 << 20, RateCapacity: 10000, RateRefill: 10000}}})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func main() {
 		}
 		if missFile != nil && refused != r.Attack {
 			if again, err := build(r); err == nil {
-				result, _ := waf.Inspect(again, []byte(r.Data), *threshold)
+				result, _ := waf.Default().Inspect(again, []byte(r.Data), waf.Options{Threshold: *threshold, Paranoia: *paranoia})
 				r.Matches = result.Matches
 			}
 			_ = json.NewEncoder(missFile).Encode(r)

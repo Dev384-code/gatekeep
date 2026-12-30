@@ -108,9 +108,24 @@ func overlong(s string) string {
 // hexText turns "0x2e", "0x2f" and "0x5c" written as text into the character.
 var hexText = strings.NewReplacer("0x2e", ".", "0x2E", ".", "0x2f", "/", "0x2F", "/", "0x5c", "\\", "0x5C", "\\")
 
+func pass(s string) string {
+	return norm.NFKC.String(html.UnescapeString(overlong(unescape(s))))
+}
+
+// settled reports whether decode reaches text that decodes no further.
+func settled(s string) bool {
+	if !strings.ContainsAny(s, "%&") {
+		return true
+	}
+	for range 4 {
+		s = pass(s)
+	}
+	return pass(s) == s
+}
+
 func decode(s string) string {
 	for range 4 {
-		d := norm.NFKC.String(html.UnescapeString(overlong(unescape(s))))
+		d := pass(s)
 		if d == s {
 			break
 		}

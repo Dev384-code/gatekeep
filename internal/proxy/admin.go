@@ -207,7 +207,7 @@ func (g *Gateway) Admin() http.Handler {
 		writeJSON(w, out)
 	})
 	mux.HandleFunc("GET /api/v1/accuracy", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, accuracy) })
-	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, waf.Rules()) })
+	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, g.rules.Load().Rules()) })
 	mux.HandleFunc("GET /api/v1/routes", func(w http.ResponseWriter, r *http.Request) {
 		routes := []any{}
 		for _, rt := range g.current.Load().routes {
@@ -223,7 +223,7 @@ func (g *Gateway) Admin() http.Handler {
 			respond(w, 400, "")
 			return
 		}
-		writeJSON(w, waf.InspectFields(map[string]string{"playground": input.Payload}, 5))
+		writeJSON(w, g.rules.Load().InspectFields(map[string]string{"playground": input.Payload}, waf.Options{Threshold: 5}))
 	})
 	mux.HandleFunc("GET /api/v1/bans", func(w http.ResponseWriter, r *http.Request) {
 		g.state.mu.Lock()

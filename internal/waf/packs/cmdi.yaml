@@ -1,0 +1,140 @@
+# Command, code and template injection. The fields are described in internal/waf/rules.go.
+- id: CMDI-1001
+  name: Shell command chaining
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:(?:[;|]|&&)\s*(?:/?(?:usr/)?s?bin/)?(?:cat|ls|dir|id|whoami|uname|curl|wget|bash|sh|zsh|ksh|powershell|cmd|rm|nc|netcat|ping|nslookup|ipconfig|ifconfig|netstat|net|echo|type|sleep|python\d?|perl|php|ruby|telnet|tftp|chmod|ps|reg|systeminfo)(?:\.exe)?(?:\s+[-/\w.''"$\\{*]|\s*[;|&]|\s*$)|&\s*(?:whoami|uname|curl|wget|bash|powershell|nslookup|ipconfig|ifconfig|netstat|systeminfo|(?:ls|cat|dir|ping|echo|net|type|id)\s+(?:[-/"''$]|[a-z]:|view\b|user\b)))'
+  needs: [';', '|', '&']
+  tests:
+    match:
+      - '; whoami'
+      - 'x | cat /tmp/x'
+      - '1 && ls -la'
+    no_match:
+      - 'tea; coffee'
+      - 'fish & chips'
+- id: CMDI-1002
+  name: Shell substitution or shell path
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:\$\(\s*(?:[<(]|(?:cat|ls|id|whoami|uname|curl|wget|bash|sh|nc|ping|echo|sleep|printf|expr|nslookup)\b)|\x60\s*(?:cat|ls|id|whoami|uname|curl|wget|bash|sh|nc|ping|echo|sleep|nslookup)\b[^=\x60]*\x60|/bin/(?:ba|z|k|c)?sh\b|/bin/(?:cat|ls|id|uname|nc|ping|echo)\b|\bcmd(?:\.exe)?\s*/[ck]\b|\$\{?ifs\b)'
+  needs: ['$', '`', '/bin/', 'cmd']
+  tests:
+    match:
+      - '$(whoami)'
+      - '`id`'
+      - '/bin/sh'
+    no_match:
+      - 'costs $(5)'
+      - '`code`'
+- id: CMDI-1003
+  name: Injected server-side code
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:<\?(?:php\b|=|\s*(?:echo|system|exec|passthru)\b)|\bphpinfo\s*\(|(?:^|[^.\w])(?:shell_exec|passthru|proc_open|popen|system|exec|pcntl_exec|assert|eval)\s*\(\s*[''"$]|\bbase64_decode\s*\(|<!--\s*#\s*(?:exec|include|echo)\b)'
+  needs: ['<?', '(', '<!--']
+  tests:
+    match:
+      - '<?php x'
+      - 'phpinfo()'
+      - 'system(''x'')'
+    no_match:
+      - 'the system (new)'
+      - 'php is a language'
+- id: CMDI-1004
+  name: Shellshock function definition
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '^\s*\(\s*\)\s*\{'
+  needs: ['{']
+  all_headers: true
+  tests:
+    match:
+      - '() { :; }; echo x'
+    no_match:
+      - 'f() { return }'
+- id: CMDI-1005
+  name: Bare system command
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)^\s*(?:(?:ipconfig|ifconfig|whoami|uname|netstat|systeminfo)(?:\s+[-/]\w+)*\s*$|(?:ls|dir|cat)\s+(?:-\w+|/|[a-z]:\\))'
+  needs: ['ipconfig', 'ifconfig', 'whoami', 'uname', 'netstat', 'systeminfo', 'ls ', 'dir ', 'cat ']
+  tests:
+    match:
+      - 'ipconfig /all'
+      - 'ls -la'
+    no_match:
+      - 'cat food'
+      - 'whoami is a command'
+- id: JNDI-1001
+  name: Log4Shell lookup
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)\$\{\s*(?:jndi\b|(?:lower|upper|env|sys|java|date|ctx|main|web|k8s|docker|bundle|log4j|map|marker)\s*:|[^{}]{0,60}:-)'
+  needs: ['${']
+  all_headers: true
+  tests:
+    match:
+      - '${jndi:ldap://x/a}'
+      - '${${::-j}ndi:x}'
+    no_match:
+      - '${name}'
+      - 'costs $5'
+- id: CMDI-1006
+  name: Template or expression injection
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:\{\{.{0,80}(?:__\w+__|\.constructor\b|\bconfig\b|\bself\b\.|\d\s*[*]\s*''?\d)|\bt\s*\(\s*java\.lang\.|<%=?.{0,80}(?:\x60|\bsystem\b|\d\s*\*\s*\d)|#\{.{0,40}(?:\d\s*\*\s*\d|\bsystem\b))'
+  needs: ['{{', 'java.lang.', '<%', '#{']
+  tests:
+    match:
+      - '{{7*7}}'
+      - '{{''''.__class__}}'
+      - '<%= 7*7 %>'
+    no_match:
+      - '{{person.name}}'
+      - '{{ title }}'
+- id: CMDI-2001
+  name: Shell metacharacter before a word
+  category: Command injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: warning
+  paranoia: 2
+  operator: regex
+  pattern: '(?:[;|]|&&|\$\()\s*[a-z]{2,12}\b'
+  needs: [';', '|', '&&', '$(']
+  tests:
+    match:
+      - 'x;foo'
+      - 'x | foo'
+    no_match:
+      - 'x and y'

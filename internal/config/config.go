@@ -20,6 +20,7 @@ type Route struct {
 	MaxBodyBytes  int64           `yaml:"max_body_bytes"`
 	WAFMode       string          `yaml:"waf_mode"`
 	WAFThreshold  int             `yaml:"waf_threshold"`
+	WAFParanoia   int             `yaml:"waf_paranoia"`
 	WAFExclusions []waf.Exclusion `yaml:"waf_exclusions"`
 	RateCapacity  int             `yaml:"rate_capacity"`
 	RateRefill    float64         `yaml:"rate_refill"`
@@ -110,6 +111,12 @@ func (c *Config) Validate() error {
 		}
 		if r.WAFThreshold < 1 || r.WAFThreshold > 100 {
 			return fmt.Errorf("invalid WAF threshold")
+		}
+		if r.WAFParanoia == 0 {
+			r.WAFParanoia = 1
+		}
+		if r.WAFParanoia < 1 || r.WAFParanoia > 3 {
+			return fmt.Errorf("route %q: waf_paranoia must be 1, 2 or 3", r.Name)
 		}
 		if r.RateCapacity == 0 {
 			r.RateCapacity = 120

@@ -1,0 +1,159 @@
+# SQL injection. The fields are described in internal/waf/rules.go.
+- id: SQLI-1001
+  name: SQL boolean injection
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:[''"][)\s]*\b(?:or|and)\s+\(*(?:true|false|exists)\b|[''"\x60][)\s]*(?:\bor\b|\band\b|\|\||&&)[^&=<>]{0,40}(?:[=<>]|\blike\b|\bis\s+(?:not\s+)?null\b|\bin\s*\()|\b(?:or|and)\s+\(?\d+\s*(?:=|<|>|like\b)\s*\(?[''"]?\w|^\W{0,3}(?:or|and)\s+[^\s=]+\s*(?:=|<|>|like\b))'
+  needs: ['or', 'and', '||', '&&']
+  also: ['=', '<', '>', 'like', 'null', 'in(', 'in (', 'true', 'false', 'exists']
+  tests:
+    match:
+      - '1'' OR ''1''=''1'
+      - 'x'' or 1=1 --'
+      - '1 and 1=1'
+      - ''' or true--'
+    no_match:
+      - 'Order of 1=1 widgets'
+      - 'Oregon'
+      - 'O''Brien and sons'
+      - 'rock and roll'
+- id: SQLI-1002
+  name: UNION SELECT injection
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)\bunion[\s(]+(?:all[\s(]+|distinct[\s(]+)?select\b'
+  needs: ['union']
+  tests:
+    match:
+      - '1 UNION SELECT password'
+      - '1 union/**/all/**/select 2'
+    no_match:
+      - 'the union selected a leader'
+      - 'student union'
+- id: SQLI-1003
+  name: SQL time delay or destructive statement
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:\b(?:sleep|benchmark|pg_sleep|randomblob)\s*\(\s*[''"\d(]|\bwaitfor\s+delay\b|;\s*(?:drop|delete|insert|update|exec|shutdown|declare)\b\s+[\w@''"]|;\s*shutdown\b)'
+  needs: ['(', 'waitfor', ';']
+  tests:
+    match:
+      - '1; drop table users'
+      - '1 and sleep(5)'
+      - '''; waitfor delay ''0:0:5'''
+    no_match:
+      - 'drop shoulder hoodie'
+      - 'I need more sleep'
+- id: SQLI-1004
+  name: Database functions and system tables
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:\binformation_schema\b|@@(?:version|hostname|datadir|servername)|\bload_file\s*\(|\bxp_(?:cmdshell|dirtree|fileexist|subdirs|reg(?:read|write|delete)\w*|servicecontrol|availablemedia|enumerrorlogs)\b|\bdbms_\w+\.|\butl_(?:http|inaddr)\b|\bpg_(?:catalog|user|shadow|read_file)\b|\bsys(?:objects|columns)\b|\binto\s+(?:out|dump)file\b|\bsysibm\.|\bconvert\s*\(\s*int\b|\b(?:extractvalue|updatexml)\s*\(|\bcurrent_setting\s*\()'
+  needs: ['information_schema', '@@', 'load_file', 'xp_', 'dbms_', 'utl_', 'pg_', 'sysobjects', 'syscolumns', 'sysibm', 'into', 'convert', 'extractvalue', 'updatexml', 'current_setting']
+  tests:
+    match:
+      - 'select table_name from information_schema.tables'
+      - '@@version'
+      - 'load_file(''/x'')'
+    no_match:
+      - 'information about the schema'
+      - 'load file'
+- id: SQLI-1005
+  name: Injected SELECT statement
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:\(\s*select\b[\s(@*''"\w]|\bselect\s*(?:@|\*|null\b|\(|(?:char|chr|concat|count|user|version|database|mid|substring|ascii|if|case)\s*\()|\bselect\b.{1,120}\bfrom\s+(?:dual|users|mysql\.|all_tables|user_tables|v\$)|\bhaving\s+[''"]?\d+[''"]?\s*[=<>]|\b(?:order|group)\s+by\s+\d+(?:\s*,\s*\d+)*\s*(?:--|#|/\*|$))'
+  needs: ['select', 'having', 'order by', 'group by']
+  tests:
+    match:
+      - '(select password)'
+      - '1 having 1=1'
+      - '1 order by 3--'
+    no_match:
+      - 'Please select a hoodie'
+      - 'sorted in order by 3 people'
+- id: SQLI-1006
+  name: SQL string closed and commented out
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: regex
+  pattern: '(?i)(?:[''"][)\s;]*(?:--|/\*)|[''"][)\s]*#\s*$|^\w{0,20}[''"][)\s]*;?\s*(?:--|#))'
+  needs: ['''', '"']
+  tests:
+    match:
+      - 'admin''--'
+      - 'x'' #'
+    no_match:
+      - 'it''s a well-known shop'
+      - '5'' tall'
+- id: SQLI-1007
+  name: SQL injection token pattern
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: critical
+  paranoia: 1
+  operator: libinjection_sqli
+  tests:
+    match:
+      - '1'' or 1=1 -- -'
+      - '1) or (1=1'
+    no_match:
+      - 'O''Brien'
+      - 'Please select a hoodie'
+- id: SQLI-2001
+  name: SQL keywords in sequence
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: warning
+  paranoia: 2
+  operator: regex
+  pattern: '(?i)\b(?:select\b.{0,80}\bfrom|insert\s+into|delete\s+from|update\b.{0,60}\bset|drop\s+(?:table|database)|alter\s+table|create\s+(?:table|user)|grant\b.{0,60}\bto)\b'
+  needs: ['select', 'insert', 'delete', 'update', 'drop', 'alter', 'create', 'grant']
+  tests:
+    match:
+      - 'select a from b'
+      - 'drop table x'
+    no_match:
+      - 'drop shoulder hoodie'
+      - 'an update'
+- id: SQLI-2002
+  name: Quote next to an SQL operator
+  category: SQL injection
+  owasp: "A03:2021 Injection"
+  mitre: T1190
+  severity: notice
+  paranoia: 3
+  operator: regex
+  pattern: '[''"]\s*(?:=|<|>|\|\||\+|;|\))'
+  needs: ['''', '"']
+  tests:
+    match:
+      - 'x''=y'
+      - 'x'' || y'
+    no_match:
+      - 'O''Brien'
