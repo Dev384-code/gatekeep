@@ -3,7 +3,9 @@ package waf
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -38,6 +40,13 @@ func unescape(s string) string {
 			b = append(b, ' ')
 			continue
 		}
+		if s[i] == '%' && i+5 < len(s) && (s[i+1] == 'u' || s[i+1] == 'U') {
+			if n, err := strconv.ParseUint(s[i+2:i+6], 16, 16); err == nil {
+				b = utf8.AppendRune(b, rune(n))
+				i += 5
+				continue
+			}
+		}
 		if s[i] == '%' && i+2 < len(s) {
 			hi, ok1 := unhex(s[i+1])
 			lo, ok2 := unhex(s[i+2])
@@ -52,15 +61,62 @@ func unescape(s string) string {
 	return string(b)
 }
 
+// overlong replaces invalid UTF-8 that lenient decoders read as ASCII, such as
+// C0 AF for a slash. Valid text never contains these lead bytes.
+func overlong(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		n := 0
+		switch c := s[i]; {
+		case c == 0xC0 || c == 0xC1:
+			n = 1
+		case c == 0xE0:
+			n = 2
+		case c == 0xF0:
+			n = 3
+		case c == 0xF8:
+			n = 4
+		case c == 0xFC:
+			n = 5
+		}
+		if n > 0 && i+n < len(s) {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				padding := true
+				for _, c := range []byte(s[i+1 : i+n]) {
+					padding = padding && c == 0x80
+				}
+				if padding {
+					// Only the low bits count, even in a malformed last byte.
+					low := s[i+n] & 0x3F
+					if n == 1 && low != '.' && low != '/' {
+						low |= s[i] & 1 << 6
+					}
+					b = append(b, low)
+					i += n
+					continue
+				}
+			}
+		}
+		b = append(b, s[i])
+	}
+	return string(b)
+}
+
+// hexText turns "0x2e", "0x2f" and "0x5c" written as text into the character.
+var hexText = strings.NewReplacer("0x2e", ".", "0x2E", ".", "0x2f", "/", "0x2F", "/", "0x5c", "\\", "0x5C", "\\")
+
 func decode(s string) string {
 	for range 4 {
-		d := norm.NFKC.String(html.UnescapeString(unescape(s)))
+		d := norm.NFKC.String(html.UnescapeString(overlong(unescape(s))))
 		if d == s {
 			break
 		}
 		s = d
 	}
-	return versioned.ReplaceAllString(strings.ToLower(s), " $1 ")
+	return versioned.ReplaceAllString(strings.ToLower(hexText.Replace(s)), " $1 ")
 }
 
 func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }

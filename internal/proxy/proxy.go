@@ -103,6 +103,9 @@ func (g *Gateway) reload(c *config.Config) error {
 		u, _ := url.Parse(r.Upstream)
 		p := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(u)
+			// ReverseProxy drops parameters containing semicolons, which breaks
+			// legitimate URLs. The WAF has inspected the query exactly as sent.
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
 			for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP", "X-Request-ID", "X-Auth-Principal"} {
 				pr.Out.Header.Del(h)
 			}

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -62,6 +63,7 @@ func main() {
 	rounds := flag.Int("rounds", 3, "times to repeat all scenarios, interleaved")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	log.SetOutput(os.Stderr) // SetDefault redirected it to the discarded handler
 	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(w, r.Body) }))
 	defer echo.Close()
 	gateway := func(mode string) string {
