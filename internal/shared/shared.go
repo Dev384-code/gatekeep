@@ -43,7 +43,7 @@ type Store struct {
 
 	client *redis.Client
 	limit  time.Duration // for one operation
-	retry  atomic.Int64 // UnixNano before which Redis is not tried
+	retry  atomic.Int64  // UnixNano before which Redis is not tried
 	down   atomic.Bool
 	// OnChange, when set, is told when Redis becomes unreachable or recovers.
 	OnChange func(up bool, err error)
@@ -158,6 +158,19 @@ func (s *Store) Count(key, member string, d time.Duration) int {
 		return n
 	}
 	return s.windows.Count(key, member, d, time.Now())
+}
+
+// Forget clears counters.
+func (s *Store) Forget(keys ...string) {
+	if len(keys) == 0 {
+		return
+	}
+	s.windows.Forget(keys...)
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = prefix + "win:" + k
+	}
+	s.try(func(ctx context.Context) error { return s.client.Del(ctx, names...).Err() })
 }
 
 // Ban stores a ban. It reports false when too many are active.

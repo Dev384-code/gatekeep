@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: Bulwark admin API
+  version: 1.0.0
+  description: >
+    Served on the admin port only. Sign in to get a session cookie. Every change
+    also needs the session's CSRF token in X-CSRF-Token, the header
+    X-Bulwark-Local: 1 and a JSON content type. Unless noted, GET needs the
+    viewer role.
+servers: [{url: "http://127.0.0.1:9090"}]
+security: [{session: []}]
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: bulwark_session}
+  parameters:
+    ruleID: {name: id, in: path, required: true, schema: {type: string, pattern: "^[A-Z]{2,10}-[0-9]{4}$"}}
+  responses:
+    ok: {description: Done}
+    refused: {description: "Bad input (400), not signed in (401) or role too low (403)"}
+  schemas:
+    Match:
+      type: object
+      properties:
+        rule_id: {type: string}
+        name: {type: string}
+        category: {type: string}
+        field: {type: string, examples: [query.search]}
+        excerpt: {type: string, description: "At most 64 characters; [redacted] where a secret is likely"}
+        mitre: {type: string, examples: [T1190]}
+        score: {type: integer}
+    Event:
+      type: object
+      properties:
+        time: {type: string, format: date-time}
+        request_id: {type: string}
+        method: {type: string}
+        path: {type: string}
+        source: {type: string}
+        user_agent: {type: string}
+        principal: {type: string}
+        route: {type: string}
+        mode: {type: string}
+        action: {type: string, enum: [allow, waf_block, waf_detect, ban_block, deny_list, rate_limit, auth_deny, auth_unavailable, scope_deny, path_ambiguous, inspection_error]}
+        status: {type: integer}
+        score: {type: integer}
+        matches: {type: array, items: {$ref: "#/components/schemas/Match"}}
+        duration_ms: {type: number}
+        simulated: {type: boolean}
+    Rule:
+      type: object
+      required: [id, name, category, severity, paranoia, operator, tests]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        category: {type: string}
+        owasp: {type: string}
+        mitre: {type: string}
+        severity: {type: string, enum: [critical, error, warning, notice]}
+        paranoia: {type: integer, minimum: 1, maximum: 3}
+        operator: {type: string, enum: [regex, words, libinjection_sqli, libinjection_xss, structure], description: Custom rules use regex or words}
+        pattern: {type: string, description: "RE2 syntax, matched against decoded lowercase text"}
+        words: {type: array, items: {type: string}}
+        tests:
+          type: object
+          description: The rule is refused unless these examples behave as listed
+          properties:
+            match: {type: array, items: {type: string}}
+            no_match: {type: array, items: {type: string}}
+        enabled: {type: boolean, readOnly: true}
+        custom: {type: boolean, readOnly: true}
+        score: {type: integer, readOnly: true}
+    Ban:
+      type: object
+      properties:
+        ip: {type: string}
+        until: {type: string, format: date-time}
+        reason: {type: string}
+paths:
+  /healthz: {get: {summary: The process runs, security: [], responses: {"200": {description: Alive}}}}
+  /readyz: {get: {summary: "Upstreams, Redis and PostgreSQL answer", security: [], responses: {"200": {description: Ready}, "503": {description: Not ready}}}}
+  /metrics: {get: {summary: Prometheus metrics, security: [], responses: {"200": {description: Text format 0.0.4}}}}
+  /api/v1/login: {post: {summary: Sign in, security: [], responses: {"200": {description: "user, role and csrf"}, "401": {description: Wrong credentials}, "403": {description: Waiting for approval}, "429": {description: Too many attempts}}}}
+  /api/v1/logout: {post: {summary: Sign out, responses: {"200": {$ref: "#/components/responses/ok"}}}}
+  /api/v1/session: {get: {summary: The current user, responses: {"200": {description: "user, role and csrf"}, "401": {description: Not signed in}}}}
+  /api/v1/signup: {post: {summary: Request an account, security: [], responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}}
+  /api/v1/signup/status: {get: {summary: Whether sign-up is open, security: [], responses: {"200": {description: open}}}}
+  /api/v1/users:
+    get: {summary: "List accounts (admin)", responses: {"200": {description: Accounts}}}
+    post: {summary: "Approve, change or remove an account (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/events:
+    get:
+      summary: The latest 500 events, oldest first
+      parameters:
+        - {name: action, in: query, schema: {type: string}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}, description: Part of the path}
+      responses: {"200": {description: Events, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Event"}}}}}}
+  /api/v1/events/search:
+    get:
+      summary: Search all stored events, newest first
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: user, in: query, schema: {type: string}}
+        - {name: rule, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}, description: Part of the path}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+        - {name: cursor, in: query, schema: {type: string}, description: The previous page's next}
+      responses:
+        "200": {description: A page, content: {application/json: {schema: {type: object, properties: {events: {type: array, items: {$ref: "#/components/schemas/Event"}}, next: {type: string, description: Empty on the last page}}}}}}
+        "400": {description: Invalid parameter}
+        "503": {description: Storage unavailable}
+  /api/v1/events/stream: {get: {summary: "Server-sent events: the request count, once a second", responses: {"200": {description: text/event-stream}}}}
+  /api/v1/stats/summary: {get: {summary: Totals and latency percentiles, responses: {"200": {description: Totals}}}}
+  /api/v1/accuracy: {get: {summary: Measured detection results, responses: {"200": {description: Results}}}}
+  /api/v1/alerts: {get: {summary: "Recent alerts, newest first", responses: {"200": {description: Alerts}}}}
+  /api/v1/rules:
+    get: {summary: All rules, responses: {"200": {description: Rules, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Rule"}}}}}}}
+    post: {summary: "Add a custom rule (admin)", requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Rule"}}}}, responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/rules/test:
+    post: {summary: "Try a payload; nothing is forwarded (analyst)", requestBody: {content: {application/json: {schema: {type: object, properties: {payload: {type: string}}}}}}, responses: {"200": {description: "score, blocked and matches"}}}
+  /api/v1/rules/{id}:
+    parameters: [{$ref: "#/components/parameters/ruleID"}]
+    put: {summary: "Turn a rule on or off, or replace a custom rule (admin)", requestBody: {content: {application/json: {schema: {type: object, properties: {enabled: {type: boolean}, rule: {$ref: "#/components/schemas/Rule"}}}}}}, responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+    delete: {summary: "Delete a custom rule (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/bans:
+    get: {summary: Active bans, responses: {"200": {description: Bans, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Ban"}}}}}}}
+    post: {summary: "Ban an address, for 15 minutes unless given (analyst)", requestBody: {content: {application/json: {schema: {type: object, required: [ip], properties: {ip: {type: string}, minutes: {type: integer, maximum: 43200}, remove: {type: boolean}}}}}}, responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/bans/{ip}:
+    parameters: [{name: ip, in: path, required: true, schema: {type: string}}]
+    delete: {summary: "Remove a ban (analyst)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/routes: {get: {summary: Routes and their protection, responses: {"200": {description: Routes}}}}
+  /api/v1/routes/policy: {post: {summary: "Change a route's WAF mode and threshold until a restart or reload (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}}
+  /api/v1/config/reload: {post: {summary: "Validate and apply the configuration file (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, "422": {description: Rejected; the old configuration stays}}}}
+  /api/v1/audit: {get: {summary: "Administrative changes (admin)", responses: {"200": {description: Records}}}}
+  /api/v1/demo: {post: {summary: "Send labeled demonstration traffic (analyst)", responses: {"200": {description: Result}}}}
+  /api/v1/openapi.yaml: {get: {summary: This document, responses: {"200": {description: YAML}}}}
+  /debug/pprof/: {get: {summary: "Go profiles (admin); keep CPU profiles under 25 seconds", responses: {"200": {description: Profiles}}}}

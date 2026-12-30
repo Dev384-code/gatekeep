@@ -47,7 +47,7 @@ func TestAdminAndDetectionConfig(t *testing.T) {
 		"plaintext password": func(c *Config) { c.Admin.Users = []AdminUser{{Name: "a", Role: "admin", PasswordHash: "hunter2"}} },
 		"bad role":           func(c *Config) { c.Admin.Users = []AdminUser{{Name: "a", Role: "root"}} },
 		"bad name":           func(c *Config) { c.Admin.Users = []AdminUser{{Name: "a b", Role: "admin"}} },
-		"detection mode":     func(c *Config) { c.Detection.Mode = "alert" },
+		"detection mode":     func(c *Config) { c.Detection.Mode = "maybe" },
 		"detection range":    func(c *Config) { c.Detection.NotFound = -1 },
 	} {
 		c := Config{Listen: "127.0.0.1:1", AdminListen: "127.0.0.1:2", Routes: []Route{{Name: "x", PathPrefix: "/", Upstream: "http://localhost"}}}

@@ -37,8 +37,8 @@ func Watch(ctx context.Context, path string, initial *Config, apply func(*Config
 				slog.Error("config reload rejected", "error", err)
 				continue
 			}
-			if next.Listen != initial.Listen || next.AdminListen != initial.AdminListen || next.TLSCert != initial.TLSCert || next.TLSKey != initial.TLSKey || next.DataDir != initial.DataDir {
-				slog.Error("config reload rejected: listener, TLS or data_dir changes require restart")
+			if err := initial.Compatible(next); err != nil {
+				slog.Error("config reload rejected", "error", err)
 				continue
 			}
 			if err = apply(next); err != nil {

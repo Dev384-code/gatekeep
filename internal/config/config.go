@@ -22,9 +22,12 @@ type Route struct {
 	WAFThreshold  int             `yaml:"waf_threshold"`
 	WAFParanoia   int             `yaml:"waf_paranoia"`
 	WAFExclusions []waf.Exclusion `yaml:"waf_exclusions"`
-	RateCapacity  int             `yaml:"rate_capacity"`
-	RateRefill    float64         `yaml:"rate_refill"`
-	Auth          string          `yaml:"auth"`
+	// WAFOnError is closed, which refuses requests that cannot be inspected, or open.
+	WAFOnError   string  `yaml:"waf_on_error"`
+	Login        *Login  `yaml:"login"`
+	RateCapacity int     `yaml:"rate_capacity"`
+	RateRefill   float64 `yaml:"rate_refill"`
+	Auth         string  `yaml:"auth"`
 	// Scopes maps an HTTP method, or "*", to the scopes it requires.
 	Scopes map[string][]string `yaml:"scopes"`
 }
@@ -38,7 +41,9 @@ type Config struct {
 	Admin     Admin     `yaml:"admin"`
 	Detection Detection `yaml:"detection"`
 	Auth      Auth      `yaml:"auth"`
-	Routes    []Route   `yaml:"routes"`
+	Access    Access    `yaml:"access"`
+	Platform  `yaml:",inline"`
+	Routes    []Route `yaml:"routes"`
 }
 
 func Load(path string) (*Config, error) {
@@ -77,7 +82,7 @@ func (c *Config) Validate() error {
 	if len(c.Routes) == 0 {
 		return fmt.Errorf("at least one route required")
 	}
-	for _, validate := range []func() error{c.Auth.validate, c.Admin.validate, c.Detection.validate} {
+	for _, validate := range []func() error{c.Auth.validate, c.Admin.validate, c.Detection.validate, c.Access.validate, c.Platform.validate} {
 		if err := validate(); err != nil {
 			return err
 		}
@@ -105,6 +110,15 @@ func (c *Config) Validate() error {
 		}
 		if r.WAFMode != "block" && r.WAFMode != "detect" && r.WAFMode != "off" {
 			return fmt.Errorf("invalid WAF mode")
+		}
+		if r.WAFOnError == "" {
+			r.WAFOnError = "closed"
+		}
+		if r.WAFOnError != "closed" && r.WAFOnError != "open" {
+			return fmt.Errorf("route %q: waf_on_error must be closed or open", r.Name)
+		}
+		if err := r.validateLogin(); err != nil {
+			return err
 		}
 		if r.WAFThreshold == 0 {
 			r.WAFThreshold = 5

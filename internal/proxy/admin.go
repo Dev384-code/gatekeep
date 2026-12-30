@@ -14,8 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/ratelimit"
+	"github.com/Dev384-code/bulwark/internal/shared"
 	"github.com/Dev384-code/bulwark/internal/waf"
 )
 
@@ -33,19 +32,19 @@ type Event struct {
 	Method    string      `json:"method"`
 	Path      string      `json:"path"`
 	Source    string      `json:"source"`
+	UserAgent string      `json:"user_agent,omitempty"`
 	Principal string      `json:"principal,omitempty"`
 	Route     string      `json:"route"`
+	Mode      string      `json:"mode,omitempty"`
 	Action    string      `json:"action"`
 	Status    int         `json:"status"`
 	Score     int         `json:"score"`
 	Matches   []waf.Match `json:"matches"`
 	Duration  float64     `json:"duration_ms"`
 	Simulated bool        `json:"simulated,omitempty"`
-}
-type Ban struct {
-	IP     string    `json:"ip"`
-	Until  time.Time `json:"until"`
-	Reason string    `json:"reason"`
+
+	trusted bool   // on the allow list
+	login   string // digest of the account, for sign-in attempts
 }
 type state struct {
 	mu         sync.Mutex
@@ -54,10 +53,6 @@ type state struct {
 	blocks     uint64
 	throttled  uint64
 	denied     uint64
-	bans       map[string]Ban
-	limiter    *ratelimit.Limiter
-	suspects   map[string]*suspect
-	swept      time.Time
 	latency    [len(latencyBuckets)]uint64
 	latencySum float64
 	journal    *journal
@@ -67,15 +62,15 @@ type state struct {
 var latencyBuckets = [...]float64{1, 2.5, 5, 10, 25, 50, 100, 250, 1000, 5000}
 
 func newState() *state {
-	return &state{events: []Event{}, bans: map[string]Ban{}, suspects: map[string]*suspect{}, limiter: ratelimit.New()}
+	return &state{events: []Event{}}
 }
 
-// record stores an event and returns any automatic ban it caused.
-func (s *state) record(e Event, d config.Detection) *Ban {
+// record stores an event.
+func (s *state) record(e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests++
-	if e.Action == "waf_block" || e.Action == "ban_block" {
+	if e.Action == "waf_block" || e.Action == "ban_block" || e.Action == "deny_list" {
 		s.blocks++
 	}
 	if e.Action == "auth_deny" || e.Action == "scope_deny" || e.Action == "auth_unavailable" {
@@ -98,16 +93,6 @@ func (s *state) record(e Event, d config.Detection) *Ban {
 	if s.journal != nil {
 		s.journal.add(e)
 	}
-	return s.observe(e, d, time.Now())
-}
-func (s *state) banned(ip string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.bans[ip].Until.Before(time.Now()) {
-		delete(s.bans, ip)
-		return false
-	}
-	return true
 }
 
 type responseWriter struct {
@@ -207,11 +192,10 @@ func (g *Gateway) Admin() http.Handler {
 		writeJSON(w, out)
 	})
 	mux.HandleFunc("GET /api/v1/accuracy", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, accuracy) })
-	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, g.rules.Load().Rules()) })
 	mux.HandleFunc("GET /api/v1/routes", func(w http.ResponseWriter, r *http.Request) {
 		routes := []any{}
 		for _, rt := range g.current.Load().routes {
-			routes = append(routes, map[string]any{"name": rt.Name, "prefix": rt.PathPrefix, "auth": rt.Auth, "scopes": rt.Scopes, "mode": rt.WAFMode, "threshold": rt.WAFThreshold, "capacity": rt.RateCapacity, "refill": rt.RateRefill})
+			routes = append(routes, map[string]any{"name": rt.Name, "prefix": rt.PathPrefix, "auth": rt.Auth, "scopes": rt.Scopes, "mode": rt.WAFMode, "threshold": rt.WAFThreshold, "paranoia": rt.WAFParanoia, "login": rt.Login != nil, "capacity": rt.RateCapacity, "refill": rt.RateRefill})
 		}
 		writeJSON(w, routes)
 	})
@@ -226,49 +210,30 @@ func (g *Gateway) Admin() http.Handler {
 		writeJSON(w, g.rules.Load().InspectFields(map[string]string{"playground": input.Payload}, waf.Options{Threshold: 5}))
 	})
 	mux.HandleFunc("GET /api/v1/bans", func(w http.ResponseWriter, r *http.Request) {
-		g.state.mu.Lock()
-		defer g.state.mu.Unlock()
-		bans := []Ban{}
-		for ip, ban := range g.state.bans {
-			if ban.Until.After(time.Now()) {
-				bans = append(bans, ban)
-			} else {
-				delete(g.state.bans, ip)
-			}
-		}
+		bans := g.store.Bans()
+		slices.SortFunc(bans, func(a, b shared.Ban) int { return b.Until.Compare(a.Until) })
 		writeJSON(w, bans)
 	})
 	mux.HandleFunc("POST /api/v1/bans", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			IP     string `json:"ip"`
-			Remove bool   `json:"remove"`
+			IP      string `json:"ip"`
+			Remove  bool   `json:"remove"`
+			Minutes int    `json:"minutes"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input) != nil || net.ParseIP(input.IP) == nil {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input) != nil || input.Minutes < 0 || input.Minutes > 43200 {
 			respond(w, 400, "")
 			return
 		}
-		ip, action := net.ParseIP(input.IP).String(), "ban"
-		var before, after any
-		g.state.mu.Lock()
-		if old, ok := g.state.bans[ip]; ok {
-			before = old
+		if input.Minutes == 0 {
+			input.Minutes = 15
 		}
-		if input.Remove {
-			action = "unban"
-			delete(g.state.bans, ip)
-		} else {
-			if g.state.pruneBans(time.Now()); len(g.state.bans) >= maxTracked {
-				g.state.mu.Unlock()
-				respond(w, 429, "")
-				return
-			}
-			ban := Ban{IP: ip, Until: time.Now().Add(15 * time.Minute), Reason: "manual"}
-			g.state.bans[ip], after = ban, ban
-		}
-		g.state.mu.Unlock()
-		g.audit(actor(r), action, ip, before, after)
-		writeJSON(w, map[string]bool{"ok": true})
+		g.changeBan(w, r, input.IP, input.Remove, time.Duration(input.Minutes)*time.Minute)
 	})
+	mux.HandleFunc("DELETE /api/v1/bans/{ip}", func(w http.ResponseWriter, r *http.Request) {
+		g.changeBan(w, r, r.PathValue("ip"), true, 0)
+	})
+	g.adminRules(mux)
+	g.adminOperations(mux)
 	mux.HandleFunc("POST /api/v1/demo", g.demo)
 	mux.HandleFunc("GET /api/v1/events/stream", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -301,24 +266,7 @@ func (g *Gateway) Admin() http.Handler {
 			}
 		}
 	})
-	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
-		g.state.mu.Lock()
-		defer g.state.mu.Unlock()
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		fmt.Fprintf(w, "# TYPE bulwark_requests_total counter\nbulwark_requests_total %d\n# TYPE bulwark_blocked_total counter\nbulwark_blocked_total %d\n# TYPE bulwark_ratelimit_rejections_total counter\nbulwark_ratelimit_rejections_total %d\n# TYPE bulwark_auth_denied_total counter\nbulwark_auth_denied_total %d\n", g.state.requests, g.state.blocks, g.state.throttled, g.state.denied)
-		fmt.Fprint(w, "# TYPE bulwark_request_duration_seconds histogram\n")
-		var total uint64
-		for i, limit := range latencyBuckets {
-			total += g.state.latency[i]
-			fmt.Fprintf(w, "bulwark_request_duration_seconds_bucket{le=\"%g\"} %d\n", limit/1000, total)
-		}
-		fmt.Fprintf(w, "bulwark_request_duration_seconds_bucket{le=\"+Inf\"} %d\nbulwark_request_duration_seconds_sum %g\nbulwark_request_duration_seconds_count %d\n", g.state.requests, g.state.latencySum/1000, g.state.requests)
-		g.state.pruneBans(time.Now())
-		fmt.Fprintf(w, "# TYPE bulwark_active_bans gauge\nbulwark_active_bans %d\n", len(g.state.bans))
-		if g.state.journal != nil {
-			fmt.Fprintf(w, "# TYPE bulwark_events_dropped_total counter\nbulwark_events_dropped_total %d\n# TYPE bulwark_event_queue_length gauge\nbulwark_event_queue_length %d\n", g.state.journal.dropped.Load(), len(g.state.journal.queue))
-		}
-	})
+	mux.HandleFunc("GET /metrics", g.writeMetrics)
 	assets, _ := fs.Sub(dashboard, "dashboard")
 	mux.Handle("GET /", http.FileServer(http.FS(assets)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -357,6 +305,39 @@ func (g *Gateway) Admin() http.Handler {
 		}
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, user.Name)))
 	})
+}
+
+// changeBan adds or removes a ban for the request's user.
+func (g *Gateway) changeBan(w http.ResponseWriter, r *http.Request, address string, remove bool, length time.Duration) {
+	parsed := net.ParseIP(address)
+	if parsed == nil {
+		respond(w, 400, "")
+		return
+	}
+	ip, action := parsed.String(), "ban"
+	var before, after any
+	if old, ok := g.store.Banned(ip); ok {
+		before = old
+	}
+	if remove {
+		action = "unban"
+		g.store.Unban(ip)
+	} else {
+		ban := shared.Ban{IP: ip, Until: time.Now().Add(length), Reason: "manual"}
+		if !g.store.Ban(ban) {
+			respond(w, 429, "")
+			return
+		}
+		after = ban
+	}
+	g.auditFrom(remote(r), actor(r), action, ip, before, after)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// remote is the address of the person using the admin API.
+func remote(r *http.Request) string {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return ip
 }
 
 type actorKey struct{}

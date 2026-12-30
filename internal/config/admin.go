@@ -21,7 +21,7 @@ type AdminUser struct {
 }
 
 // Detection sets how much suspicious behavior from one IP, within one window,
-// triggers an automatic ban.
+// triggers an alert and, in the mode ban, an automatic ban.
 type Detection struct {
 	Mode          string `yaml:"mode"`
 	WindowSeconds int    `yaml:"window_seconds"`
@@ -54,13 +54,13 @@ func (d *Detection) validate() error {
 	if d.Mode == "" {
 		d.Mode = "ban"
 	}
-	if d.Mode != "ban" && d.Mode != "off" {
-		return fmt.Errorf("detection mode must be ban or off")
+	if d.Mode != "ban" && d.Mode != "alert" && d.Mode != "off" {
+		return fmt.Errorf("detection mode must be ban, alert or off")
 	}
 	for _, f := range []struct {
 		value    *int
 		fallback int
-	}{{&d.WindowSeconds, 60}, {&d.AuthFailures, 10}, {&d.NotFound, 20}, {&d.WAFBlocks, 10}} {
+	}{{&d.WindowSeconds, 60}, {&d.AuthFailures, 10}, {&d.NotFound, 30}, {&d.WAFBlocks, 10}} {
 		if *f.value == 0 {
 			*f.value = f.fallback
 		}

@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/Dev384-code/bulwark/internal/auth"
 	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/bulwark/internal/shared"
 	"github.com/Dev384-code/bulwark/internal/waf"
 )
 
@@ -61,25 +64,61 @@ type Gateway struct {
 	state   *state
 	rules   atomic.Pointer[waf.Engine]
 
+	store      *shared.Store
+	alerts     *alerts
+	traffic    spikes
+	signins    signins
+	metrics    metrics
+	forwarders []*forwarder
+	searching  chan struct{}
+	// Reread loads the configuration file again, for the reload endpoint.
+	Reread func() error
+
+	rulesMu   sync.Mutex
+	changes   waf.Changes
+	rulesPath string
+
 	reloadMu  sync.Mutex
 	sessions  *sessions
 	accounts  accounts
 	auditMu   sync.Mutex
 	audits    []AuditRecord
 	auditPath string
-	stopped   chan struct{}
+	stopped   chan struct{} // admin streams end
+	closed    chan struct{} // background work ends
 	stopOnce  sync.Once
 }
 
 func New(c *config.Config) (*Gateway, error) {
-	g := &Gateway{state: newState(), sessions: newSessions(), stopped: make(chan struct{}), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	g := &Gateway{state: newState(), sessions: newSessions(), traffic: spikes{routes: map[string]*series{}}, signins: signins{routes: map[string]*minutes{}, alarm: map[string]time.Time{}}, searching: make(chan struct{}, 1), stopped: make(chan struct{}), closed: make(chan struct{}), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	g.rules.Store(waf.Default())
 	if err := g.Reload(c); err != nil {
 		return nil, err
 	}
 	if c.DataDir != "" {
-		if err := g.openStorage(c.DataDir); err != nil {
+		if err := g.openStorage(c); err != nil {
 			return nil, err
+		}
+	} else if c.Postgres.URLEnv != "" {
+		return nil, errors.New("postgres needs data_dir, where events wait while it is unreachable")
+	}
+	g.forwarders = newForwarders(c.Forward)
+	for _, f := range g.forwarders {
+		go f.run(g.closed)
+	}
+	g.alerts = newAlerts(c.Alerts, func(a Alert) {
+		for _, f := range g.forwarders {
+			f.add(ecsAlert(a))
+		}
+	})
+	if c.DataDir != "" {
+		g.alerts.load(filepath.Join(c.DataDir, "alerts.jsonl"))
+	}
+	go g.alerts.run(g.closed)
+	g.store = shared.New(c.Redis.Address, os.Getenv(c.Redis.PasswordEnv))
+	g.store.OnChange = func(up bool, _ error) {
+		if !up {
+			g.alerts.raise(Alert{Severity: "high", Kind: "redis_unreachable", Source: "gateway", Message: "Redis is unreachable; limits and bans apply per gateway"})
 		}
 	}
 	return g, nil
@@ -120,10 +159,14 @@ func (g *Gateway) reload(c *config.Config) error {
 				pr.Out.Header.Set("X-Auth-Principal", url.QueryEscape(p.ID))
 			}
 		}, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext, MaxIdleConns: 100, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second}, ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			g.metrics.upstream()
 			slog.Error("upstream failed", "request_id", r.Header.Get("X-Request-ID"))
 			respond(w, 502, r.Header.Get("X-Request-ID"))
 		}, ModifyResponse: func(res *http.Response) error {
+			res.Header.Del("Server")
+			res.Header.Del("X-Powered-By")
 			if res.StatusCode >= 500 {
+				g.metrics.upstream()
 				res.Body.Close()
 				body := []byte(`{"error":"upstream failure","request_id":"` + res.Request.Header.Get("X-Request-ID") + `"}`)
 				res.Body = io.NopCloser(bytes.NewReader(body))
@@ -164,14 +207,22 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		ip = r.RemoteAddr
 	}
-	event := Event{Time: time.Now().UTC(), Method: r.Method, Path: r.URL.Path, Source: ip, Action: "allow", Matches: []waf.Match{}, Simulated: r.Context().Value(simulatedKey{}) != nil}
+	snap := g.current.Load()
+	access := &snap.config.Access
+	if client := access.Client(ip, r.Header.Values("X-Forwarded-For")); client != ip {
+		ip = client
+		r.RemoteAddr = net.JoinHostPort(ip, "0")
+	}
+	event := Event{Time: time.Now().UTC(), Method: r.Method, Path: r.URL.Path, Source: ip, UserAgent: shorten(r.UserAgent()), Action: "allow", Matches: []waf.Match{}, Simulated: r.Context().Value(simulatedKey{}) != nil, trusted: access.Allowed(ip)}
 	defer func() {
 		event.Status = tracked.status
 		event.Duration = float64(time.Since(start).Microseconds()) / 1000
-		if ban := g.state.record(event, g.current.Load().config.Detection); ban != nil {
-			slog.Warn("automatic ban", "source", ban.IP, "reason", ban.Reason, "until", ban.Until)
-			g.audit("system:detector", "ban", ban.IP, nil, *ban)
+		g.metrics.request(event)
+		g.state.record(event)
+		for _, f := range g.forwarders {
+			f.add(ecs(event))
 		}
+		g.detect(event, snap.config.Detection)
 	}()
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -191,12 +242,18 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		slog.Info("request", "request_id", id, "method", r.Method, "duration_ms", time.Since(start).Milliseconds())
 	}()
-	if g.state.banned(ip) {
-		event.Action = "ban_block"
+	if access.Denied(ip) {
+		event.Action = "deny_list"
 		respond(w, 403, id)
 		return
 	}
-	snap := g.current.Load()
+	if !event.trusted {
+		if _, banned := g.store.Banned(ip); banned {
+			event.Action = "ban_block"
+			respond(w, 403, id)
+			return
+		}
+	}
 	matched := snap.match(r.URL.Path)
 	// If an upstream would resolve this path to another route, that route's
 	// authentication and limits could be bypassed. Refuse the ambiguity.
@@ -210,8 +267,13 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt := snap.routes[matched]
-	event.Route = rt.Name
-	allowed, remaining, retry := g.state.limiter.Allow("ip:"+rt.Name+":"+ip, rt.RateCapacity, rt.RateRefill)
+	event.Route, event.Mode = rt.Name, rt.WAFMode
+	stage := time.Now()
+	allowed, remaining, retry := true, rt.RateCapacity, 0
+	if !event.trusted {
+		allowed, remaining, retry = g.store.Allow("ip:"+rt.Name+":"+ip, rt.RateCapacity, rt.RateRefill)
+	}
+	g.metrics.stage("rate_limit", stage)
 	w.Header().Set("RateLimit-Limit", strconv.Itoa(rt.RateCapacity))
 	w.Header().Set("RateLimit-Remaining", strconv.Itoa(remaining))
 	if !allowed {
@@ -220,8 +282,24 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, 429, id)
 		return
 	}
+	attempt := rt.Login != nil && r.Method == http.MethodPost && r.URL.Path == rt.Login.Path
+	if attempt && !event.trusted {
+		most, window := rt.Login.Attempts, time.Duration(rt.Login.WindowSeconds)*time.Second
+		if g.signins.tight(rt.Name, time.Now()) {
+			most = max(1, most/2)
+		}
+		// A sliding window: unlike a bucket, it saves up no burst.
+		if g.store.Count("login:"+rt.Name+":"+ip, "", window) > most {
+			event.Action = "rate_limit"
+			w.Header().Set("Retry-After", strconv.Itoa(rt.Login.WindowSeconds))
+			respond(w, 429, id)
+			return
+		}
+	}
 	if rt.Auth == "required" {
+		stage = time.Now()
 		principal, err := snap.auth.Authenticate(r)
+		g.metrics.stage("auth", stage)
 		if errors.Is(err, auth.ErrUnavailable) {
 			event.Action = "auth_unavailable"
 			respond(w, 503, id)
@@ -236,7 +314,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		event.Principal = principal.ID
 		// A second bucket per caller, so one credential cannot multiply its limit
 		// by spreading requests over many addresses.
-		allowed, left, retry := g.state.limiter.Allow("principal:"+rt.Name+":"+principal.ID, rt.RateCapacity, rt.RateRefill)
+		allowed, left, retry := g.store.Allow("principal:"+rt.Name+":"+principal.ID, rt.RateCapacity, rt.RateRefill)
 		w.Header().Set("RateLimit-Remaining", strconv.Itoa(min(remaining, left)))
 		if !allowed {
 			event.Action = "rate_limit"
@@ -265,8 +343,12 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	if rt.WAFMode != "off" {
+		stage = time.Now()
 		result, err := g.rules.Load().Inspect(r, body, waf.Options{Threshold: rt.WAFThreshold, Paranoia: rt.WAFParanoia, Exclusions: rt.WAFExclusions})
-		if err != nil {
+		g.metrics.stage("waf", stage)
+		if err != nil && rt.WAFOnError == "open" {
+			slog.Warn("request forwarded without inspection", "request_id", id, "route", rt.Name)
+		} else if err != nil {
 			event.Action = "inspection_error"
 			respond(w, 400, id)
 			return
@@ -282,12 +364,46 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			event.Action = "waf_detect"
 		}
 	}
+	if attempt {
+		event.login = digest(strings.ToLower(loginName(body, r.Header.Get("Content-Type"), rt.Login.UserField)))
+	}
 	rt.proxy.ServeHTTP(w, r)
+}
+
+// loginName reads the account name from a sign-in request.
+func loginName(body []byte, contentType, field string) string {
+	if strings.HasPrefix(contentType, "application/x-www-form-urlencoded") {
+		form, _ := url.ParseQuery(string(body))
+		return form.Get(field)
+	}
+	var fields map[string]any
+	_ = json.Unmarshal(body, &fields)
+	name, _ := fields[field].(string)
+	return name
+}
+
+func shorten(s string) string {
+	if len(s) > 256 {
+		s = s[:256]
+	}
+	return strings.ToValidUTF8(s, "?")
 }
 func (g *Gateway) Health() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	m.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ready, stop := context.WithTimeout(r.Context(), 2*time.Second)
+		defer stop()
+		if g.store.Ping(ready) != nil {
+			http.Error(w, "redis unavailable", 503)
+			return
+		}
+		if j := g.state.journal; j != nil && j.database != nil {
+			if _, err := j.database.search(ready, query{limit: 1}); err != nil {
+				http.Error(w, "postgres unavailable", 503)
+				return
+			}
+		}
 		for _, rt := range g.current.Load().routes {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			req, _ := http.NewRequestWithContext(ctx, "GET", rt.Upstream+"/healthz", nil)

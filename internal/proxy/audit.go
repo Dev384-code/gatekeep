@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 type AuditRecord struct {
 	Time   time.Time `json:"time"`
 	Actor  string    `json:"actor"`
+	Source string    `json:"source,omitempty"`
 	Action string    `json:"action"`
 	Target string    `json:"target"`
 	Before any       `json:"before,omitempty"`
@@ -23,7 +25,12 @@ type AuditRecord struct {
 }
 
 func (g *Gateway) audit(actor, action, target string, before, after any) {
-	r := AuditRecord{time.Now().UTC(), actor, action, target, before, after}
+	g.auditFrom("", actor, action, target, before, after)
+}
+
+// auditFrom also records the address a change came from.
+func (g *Gateway) auditFrom(source, actor, action, target string, before, after any) {
+	r := AuditRecord{time.Now().UTC(), actor, source, action, target, before, after}
 	g.auditMu.Lock()
 	defer g.auditMu.Unlock()
 	g.audits = append(g.audits, r)
@@ -73,14 +80,26 @@ func (g *Gateway) setPolicy(actor, name string, p policy) error {
 }
 
 // openStorage loads history and starts persisting events and audit records.
-func (g *Gateway) openStorage(dir string) error {
+func (g *Gateway) openStorage(c *config.Config) error {
+	dir := c.DataDir
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	if err := g.accounts.load(filepath.Join(dir, "accounts.json")); err != nil {
 		return fmt.Errorf("accounts.json: %w", err)
 	}
-	j, recent, err := openJournal(dir)
+	if err := g.loadRules(filepath.Join(dir, "rules.json")); err != nil {
+		return fmt.Errorf("rules.json: %w", err)
+	}
+	var db database
+	if name := c.Postgres.URLEnv; name != "" {
+		p, err := openPostgres(context.Background(), os.Getenv(name))
+		if err != nil {
+			return err
+		}
+		db = p
+	}
+	j, recent, err := openJournalWith(dir, db, time.Duration(c.Postgres.RetentionDays)*24*time.Hour)
 	if err != nil {
 		return err
 	}
@@ -100,7 +119,12 @@ func (g *Gateway) StopStreams() { g.stopOnce.Do(func() { close(g.stopped) }) }
 // Close flushes stored events. Call it once, after the servers have stopped.
 func (g *Gateway) Close() {
 	g.StopStreams()
+	close(g.closed)
+	for _, f := range g.forwarders {
+		<-f.done
+	}
 	if g.state.journal != nil {
 		g.state.journal.close()
 	}
+	g.store.Close()
 }

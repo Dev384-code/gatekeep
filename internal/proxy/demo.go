@@ -47,7 +47,7 @@ func (g *Gateway) demo(w http.ResponseWriter, r *http.Request) {
 		}
 	case "enumeration":
 		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
-		for i := range 22 {
+		for i := range 32 {
 			statuses = append(statuses, send(fmt.Sprintf("/api/hidden-%d", i), ip, nil).Code)
 		}
 	default:

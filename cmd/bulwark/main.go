@@ -63,6 +63,16 @@ func main() {
 	admin := server(c.AdminListen, g.Admin())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	g.Reread = func() error {
+		next, err := config.Load(*path)
+		if err != nil {
+			return err
+		}
+		if err := c.Compatible(next); err != nil {
+			return err
+		}
+		return g.Reload(next)
+	}
 	go config.Watch(ctx, *path, c, g.Reload)
 	failures := make(chan error, 2)
 	go func() {

@@ -55,6 +55,15 @@ func (w *Windows) Count(key, member string, d time.Duration, now time.Time) int 
 	return len(e.members)
 }
 
+// Forget clears windows.
+func (w *Windows) Forget(keys ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, k := range keys {
+		delete(w.entries, k)
+	}
+}
+
 // evict drops, out of a few arbitrary windows, the one that expires first.
 func (w *Windows) evict(now time.Time) {
 	var victim string

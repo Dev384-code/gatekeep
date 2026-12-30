@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,38 +49,45 @@ func TestAutomaticBans(t *testing.T) {
 }
 
 func TestBanEscalation(t *testing.T) {
-	s, now := newState(), time.Now()
-	d := config.Detection{Mode: "ban", WindowSeconds: 60, AuthFailures: 2, NotFound: 9, WAFBlocks: 9}
-	deny := Event{Source: "a", Action: "auth_deny", Status: 401}
-	attack := func(at time.Time) time.Duration {
-		if s.observe(deny, d, at) != nil {
+	g := testGateway(t, testConfig(t, nil))
+	d := config.Detection{Mode: "ban", WindowSeconds: 60, AuthFailures: 2, NotFound: 2, WAFBlocks: 9}
+	deny := Event{Source: "192.0.2.1", Action: "auth_deny", Status: 401}
+	length := func(e Event) time.Duration {
+		b, ok := g.store.Banned(e.Source)
+		if !ok {
+			return 0
+		}
+		return time.Until(b.Until).Round(time.Minute)
+	}
+	for i, want := range append(banSteps, 24*time.Hour) {
+		g.detect(deny, d)
+		if length(deny) != 0 {
 			t.Fatal("banned too early")
 		}
-		b := s.observe(deny, d, at)
-		if b == nil {
-			t.Fatal("not banned")
-		}
-		return b.Until.Sub(at)
-	}
-	for i, want := range append(banSteps, time.Hour) {
-		if got := attack(now); got != want {
+		g.detect(deny, d)
+		if got := length(deny); got != want {
 			t.Errorf("ban %d lasts %v, want %v", i, got, want)
 		}
-		now = now.Add(2 * time.Hour)
+		g.store.Unban(deny.Source)
 	}
-	if got := attack(now.Add(strikeMemory)); got != time.Minute {
-		t.Errorf("strikes never expire: %v", got)
+	for i := range 2 {
+		g.detect(Event{Source: "192.0.2.2", Status: 404, Path: fmt.Sprint(i)}, d)
 	}
-	// Slow failures stay below the threshold; mode off disables everything.
-	for i := range 5 {
-		if s.observe(Event{Source: "b", Action: "auth_deny"}, d, now.Add(time.Duration(i)*2*time.Minute)) != nil {
-			t.Error("window did not reset")
+	if got := length(Event{Source: "192.0.2.2"}); got != 30*time.Minute {
+		t.Errorf("enumeration ban lasts %v", got)
+	}
+	for _, mode := range []string{"alert", "off"} {
+		d.Mode = mode
+		e := Event{Source: "192.0.2.3" + mode, Action: "auth_deny"}
+		for range 5 {
+			g.detect(e, d)
 		}
-	}
-	d.Mode = "off"
-	for range 5 {
-		if s.observe(deny, d, now) != nil {
-			t.Error("detection off still bans")
+		if length(e) != 0 {
+			t.Errorf("mode %s bans", mode)
+		}
+		alerted := slices.ContainsFunc(g.alerts.recent(), func(a Alert) bool { return a.Source == e.Source })
+		if alerted != (mode == "alert") {
+			t.Errorf("mode %s: alerted %v", mode, alerted)
 		}
 	}
 }
@@ -143,7 +151,7 @@ func TestDemoScenarios(t *testing.T) {
 	if got := s.do("POST", "/api/v1/demo", `{"kind":"enumeration"}`); got.Code != 200 {
 		t.Fatal(got.Code)
 	}
-	if len(g.state.bans) != 1 || !g.state.events[0].Simulated {
+	if len(g.store.Bans()) != 1 || !g.state.events[0].Simulated {
 		t.Error("enumeration demo not banned or not labeled")
 	}
 	if got := s.do("POST", "/api/v1/demo", `{"kind":"nope"}`).Code; got != 400 {
