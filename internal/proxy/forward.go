@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 // ecs renders an event with Elastic Common Schema field names.
@@ -29,7 +29,7 @@ func ecs(e Event) map[string]any {
 		"source":     map[string]any{"ip": e.Source},
 		"http":       map[string]any{"request": map[string]any{"method": e.Method}, "response": map[string]any{"status_code": e.Status}},
 		"url":        map[string]any{"path": e.Path},
-		"observer":   map[string]any{"product": "bulwark", "type": "waf"},
+		"observer":   map[string]any{"product": "gatekeep", "type": "waf"},
 	}
 	if e.Principal != "" {
 		out["user"] = map[string]any{"id": e.Principal}
@@ -55,7 +55,7 @@ func ecs(e Event) map[string]any {
 		}
 		own["rules"] = ids
 	}
-	out["bulwark"] = own
+	out["gatekeep"] = own
 	return out
 }
 
@@ -66,8 +66,8 @@ func ecsAlert(a Alert) map[string]any {
 		"source":     map[string]any{"ip": a.Source},
 		"message":    a.Message,
 		"threat":     map[string]any{"technique": map[string]any{"id": a.Mitre}},
-		"observer":   map[string]any{"product": "bulwark", "type": "waf"},
-		"bulwark":    map[string]any{"severity": a.Severity, "route": a.Route, "simulated": a.Simulated},
+		"observer":   map[string]any{"product": "gatekeep", "type": "waf"},
+		"gatekeep":   map[string]any{"severity": a.Severity, "route": a.Route, "simulated": a.Simulated},
 	}
 }
 
@@ -162,7 +162,7 @@ func syslog(address string) func([][]byte) error {
 		}
 		var b bytes.Buffer
 		for _, x := range batch {
-			fmt.Fprintf(&b, "<134>1 %s %s bulwark - - - %s\n", time.Now().UTC().Format(time.RFC3339), host, x)
+			fmt.Fprintf(&b, "<134>1 %s %s gatekeep - - - %s\n", time.Now().UTC().Format(time.RFC3339), host, x)
 		}
 		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if _, err = conn.Write(b.Bytes()); err != nil {
@@ -179,7 +179,7 @@ func splunk(url, token string) func([][]byte) error {
 	return func(batch [][]byte) error {
 		var b bytes.Buffer
 		for _, x := range batch {
-			fmt.Fprintf(&b, `{"sourcetype":"bulwark","event":%s}`, x)
+			fmt.Fprintf(&b, `{"sourcetype":"gatekeep","event":%s}`, x)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

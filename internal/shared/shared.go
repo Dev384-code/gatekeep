@@ -15,7 +15,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Dev384-code/bulwark/internal/ratelimit"
+	"github.com/Dev384-code/gatekeep/internal/ratelimit"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 	// costs one timeout now and then instead of one per request.
 	pause   = 3 * time.Second
 	maxBans = 10000
-	prefix  = "bulwark:"
+	prefix  = "gatekeep:"
 )
 
 // Ban blocks an address until a time.

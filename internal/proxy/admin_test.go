@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/password"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/password"
 )
 
 const testPassword = "a long test password"
@@ -65,7 +65,7 @@ func (c *client) do(method, path, body string, edit ...func(*http.Request)) *htt
 	r := httptest.NewRequest(method, "http://localhost:9090"+path, strings.NewReader(body))
 	if method != "GET" {
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-Bulwark-Local", "1")
+		r.Header.Set("X-GateKeep-Local", "1")
 		r.Header.Set("X-CSRF-Token", c.csrf)
 	}
 	if c.cookie != nil {
@@ -158,7 +158,7 @@ func TestAdminAuthorization(t *testing.T) {
 		"cross origin":  func(r *http.Request) { r.Header.Set("Origin", "https://evil.test") },
 		"cross site":    func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
 		"rebound host":  func(r *http.Request) { r.Host = "evil.test:9090" },
-		"simple header": func(r *http.Request) { r.Header.Del("X-Bulwark-Local") },
+		"simple header": func(r *http.Request) { r.Header.Del("X-GateKeep-Local") },
 	} {
 		if got := admin.do("POST", "/api/v1/rules/test", body, edit).Code; got != 403 {
 			t.Errorf("%s: %d", name, got)
@@ -247,7 +247,7 @@ func TestSessionCookieStaysOutOfUpstream(t *testing.T) {
 	var cookie string
 	g := testGateway(t, testConfig(t, func(_ http.ResponseWriter, r *http.Request) { cookie = r.Header.Get("Cookie") }))
 	r := httptest.NewRequest("GET", "/api/x", nil)
-	r.Header.Set("Cookie", "a=1; bulwark_session=secret; b=2")
+	r.Header.Set("Cookie", "a=1; gatekeep_session=secret; b=2")
 	g.ServeHTTP(httptest.NewRecorder(), r)
 	if cookie != "a=1; b=2" {
 		t.Errorf("upstream saw %q", cookie)

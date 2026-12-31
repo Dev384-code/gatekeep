@@ -3,8 +3,8 @@ package config
 import (
 	"fmt"
 
-	"github.com/Dev384-code/bulwark/internal/password"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/password"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 // Admin lists the accounts that may use the admin API. With none configured

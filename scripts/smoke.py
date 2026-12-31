@@ -22,7 +22,7 @@ def get(url, headers=None, method="GET", data=None):
 
 def main():
     suffix = ".exe" if __import__("os").name == "nt" else ""
-    binary = ROOT / "bin" / ("bulwark" + suffix)
+    binary = ROOT / "bin" / ("gatekeep" + suffix)
     issuer_binary = ROOT / "bin" / ("devissuer" + suffix)
     generated = subprocess.run([str(binary), "-generate-api-key"], capture_output=True, text=True, check=True, timeout=30).stdout
     api_key, key_hash = (line.rsplit(": ", 1)[1] for line in generated.splitlines())
@@ -43,7 +43,7 @@ def main():
         config_path.write_text(f"listen: '127.0.0.1:{gateway_port}'\nadmin_listen: '127.0.0.1:{admin_port}'\nroutes:\n  - name: lab\n    path_prefix: /api/\n    upstream: http://127.0.0.1:{upstream_port}\n"
                                f"  - name: private\n    path_prefix: /api/private/\n    upstream: http://127.0.0.1:{upstream_port}\n    auth: required\n    scopes: {{GET: [read]}}\n"
                                f"admin:\n  users: [{{name: smoke, role: admin, password_hash: '{password_hash}'}}]\n"
-                               f"auth:\n  api_keys: [{{id: smoke, sha256: {key_hash}, scopes: [read]}}]\n  jwt: {{issuer: '{issuer}', audience: bulwark-lab, jwks_url: '{issuer}/.well-known/jwks.json'}}\n", encoding="utf-8")
+                               f"auth:\n  api_keys: [{{id: smoke, sha256: {key_hash}, scopes: [read]}}]\n  jwt: {{issuer: '{issuer}', audience: gatekeep-lab, jwks_url: '{issuer}/.well-known/jwks.json'}}\n", encoding="utf-8")
         try:
             processes.append(subprocess.Popen([__import__("sys").executable, "vulnshop/app.py", "--port", str(upstream_port)], cwd=ROOT, stdout=log, stderr=log))
             processes.append(subprocess.Popen([str(binary), "-config", str(config_path)], cwd=ROOT, stdout=log, stderr=log))
@@ -87,7 +87,7 @@ def main():
             assert get(base + "/api/x/%2e%2e/private/x")[0] == 400
 
             def admin_post(path, value, headers=None):
-                return get(admin + path, {"Content-Type": "application/json", "X-Bulwark-Local": "1", **(headers or {})}, "POST", json.dumps(value).encode())
+                return get(admin + path, {"Content-Type": "application/json", "X-GateKeep-Local": "1", **(headers or {})}, "POST", json.dumps(value).encode())
 
             assert get(admin + "/api/v1/events")[0] == 401
             assert admin_post("/api/v1/login", {"username": "smoke", "password": "wrong"})[0] == 401

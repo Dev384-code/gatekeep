@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/password"
-	"github.com/Dev384-code/bulwark/internal/proxy"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/password"
+	"github.com/Dev384-code/gatekeep/internal/proxy"
 )
 
 func TestCommands(t *testing.T) {

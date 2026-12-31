@@ -1,6 +1,6 @@
 {
-  "uid": "bulwark",
-  "title": "Bulwark",
+  "uid": "gatekeep",
+  "title": "GateKeep",
   "schemaVersion": 39,
   "refresh": "15s",
   "time": {
@@ -33,7 +33,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (status) (rate(bulwark_requests_total[1m]))",
+          "expr": "sum by (status) (rate(gatekeep_requests_total[1m]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -63,7 +63,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (category) (rate(bulwark_blocked_total[5m])) * 60",
+          "expr": "sum by (category) (rate(gatekeep_blocked_total[5m])) * 60",
           "legendFormat": "{{category}}"
         }
       ]
@@ -93,17 +93,17 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(bulwark_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(gatekeep_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p50"
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(bulwark_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gatekeep_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p95"
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(bulwark_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(gatekeep_request_duration_seconds_bucket[5m])))",
           "legendFormat": "p99"
         }
       ]
@@ -133,7 +133,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le, stage) (rate(bulwark_stage_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, stage) (rate(gatekeep_stage_duration_seconds_bucket[5m])))",
           "legendFormat": "{{stage}}"
         }
       ]
@@ -169,7 +169,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (rule) (increase(bulwark_blocked_total[1h])))",
+          "expr": "topk(10, sum by (rule) (increase(gatekeep_blocked_total[1h])))",
           "legendFormat": "{{rule}}"
         }
       ]
@@ -199,12 +199,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rate(bulwark_ratelimit_rejections_total[5m])",
+          "expr": "rate(gatekeep_ratelimit_rejections_total[5m])",
           "legendFormat": "rate limited"
         },
         {
           "refId": "B",
-          "expr": "rate(bulwark_auth_denied_total[5m])",
+          "expr": "rate(gatekeep_auth_denied_total[5m])",
           "legendFormat": "not authenticated"
         }
       ]
@@ -240,7 +240,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bulwark_active_bans",
+          "expr": "gatekeep_active_bans",
           "legendFormat": ""
         }
       ]
@@ -276,7 +276,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "increase(bulwark_upstream_errors_total[1h])",
+          "expr": "increase(gatekeep_upstream_errors_total[1h])",
           "legendFormat": ""
         }
       ]
@@ -312,7 +312,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(bulwark_events_dropped_total[1h])) + (sum(increase(bulwark_forward_dropped_total[1h])) or vector(0))",
+          "expr": "sum(increase(gatekeep_events_dropped_total[1h])) + (sum(increase(gatekeep_forward_dropped_total[1h])) or vector(0))",
           "legendFormat": ""
         }
       ]
@@ -348,7 +348,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "bulwark_event_queue_depth",
+          "expr": "gatekeep_event_queue_depth",
           "legendFormat": ""
         }
       ]

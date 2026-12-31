@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 type Route struct {

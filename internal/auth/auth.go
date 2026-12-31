@@ -15,7 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 var (
@@ -172,7 +172,7 @@ func GenerateAPIKey() (key, hash string, err error) {
 	if _, err = rand.Read(b); err != nil {
 		return "", "", err
 	}
-	key = "bwk_" + base64.RawURLEncoding.EncodeToString(b)
+	key = "gk_" + base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(key))
 	return key, hex.EncodeToString(sum[:]), nil
 }

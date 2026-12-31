@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/proxy"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/proxy"
 )
 
 var body = `{"review":"` + strings.Repeat("an ordinary sentence ", 20) + `"}`

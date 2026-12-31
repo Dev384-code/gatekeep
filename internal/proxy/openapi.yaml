@@ -1,17 +1,17 @@
 openapi: 3.1.0
 info:
-  title: Bulwark admin API
+  title: GateKeep admin API
   version: 1.0.0
   description: >
     Served on the admin port only. Sign in to get a session cookie. Every change
     also needs the session's CSRF token in X-CSRF-Token, the header
-    X-Bulwark-Local: 1 and a JSON content type. Unless noted, GET needs the
+    X-GateKeep-Local: 1 and a JSON content type. Unless noted, GET needs the
     viewer role.
 servers: [{url: "http://127.0.0.1:9090"}]
 security: [{session: []}]
 components:
   securitySchemes:
-    session: {type: apiKey, in: cookie, name: bulwark_session}
+    session: {type: apiKey, in: cookie, name: gatekeep_session}
   parameters:
     ruleID: {name: id, in: path, required: true, schema: {type: string, pattern: "^[A-Z]{2,10}-[0-9]{4}$"}}
   responses:

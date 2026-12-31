@@ -14,7 +14,7 @@ import (
 	coreruleset "github.com/corazawaf/coraza-coreruleset/v4"
 	"github.com/corazawaf/coraza/v3"
 
-	"github.com/Dev384-code/bulwark/internal/replay"
+	"github.com/Dev384-code/gatekeep/internal/replay"
 )
 
 func main() {

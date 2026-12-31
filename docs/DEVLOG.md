@@ -30,3 +30,11 @@
 - Cookies are now inspected one at a time, raw binary bodies may contain null bytes, and queries containing semicolons are inspected and forwarded unchanged instead of refused.
 - Fixed the rate limiter refusing every new address once it tracked 10,000. It now drops the entry closest to refilled.
 - Added the dashboard's Accuracy page.
+
+## 2026-12-31
+
+- Renamed the project from Bulwark to GateKeep, because another open-source API firewall is called Bulwark. Entries above keep the old name. Metric names, environment variables, the session cookie and the command-line tool (now `gkctl`) changed with it.
+- Measured the rules on data collected after they were finished: 89.2% of attacks caught, 1.64% of normal requests wrongly refused. Both miss the targets. Coraza with untuned default rules: 74.1% and 30.2%.
+- Moved to Go 1.27.5, which fixes seven standard library vulnerabilities.
+- Added alerts, history search, rule editing, known threats (IOCs) and an About page to the dashboard. Its totals now survive restarts.
+- Fixed password guesses faster than the system clock being counted as one.

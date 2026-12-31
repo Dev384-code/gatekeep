@@ -15,14 +15,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/auth"
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/password"
-	"github.com/Dev384-code/bulwark/internal/proxy"
+	"github.com/Dev384-code/gatekeep/internal/auth"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/password"
+	"github.com/Dev384-code/gatekeep/internal/proxy"
 )
 
 func main() {
-	path := flag.String("config", "deploy/bulwark.local.yaml", "configuration path")
+	path := flag.String("config", "deploy/gatekeep.local.yaml", "configuration path")
 	generate := flag.Bool("generate-api-key", false, "print a new API key and its configuration hash, then exit")
 	hashPassword := flag.Bool("hash-password", false, "read an admin password from standard input, print its hash, then exit")
 	flag.Parse()

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/shared"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/shared"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 const (

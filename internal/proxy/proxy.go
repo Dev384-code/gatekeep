@@ -23,10 +23,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/auth"
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/shared"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/auth"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/shared"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 type route struct {
@@ -88,6 +88,8 @@ type Gateway struct {
 	stopped   chan struct{} // admin streams end
 	closed    chan struct{} // background work ends
 	stopOnce  sync.Once
+	// totalsDone closes once the totals are saved; nil without storage.
+	totalsDone chan struct{}
 }
 
 func New(c *config.Config) (*Gateway, error) {
@@ -314,7 +316,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			event.Action = "auth_deny"
-			w.Header().Set("WWW-Authenticate", `Bearer realm="bulwark"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="gatekeep"`)
 			respond(w, 401, id)
 			return
 		}
@@ -331,7 +333,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if !auth.Authorized(principal, rt.Scopes, r.Method) {
 			event.Action = "scope_deny"
-			w.Header().Set("WWW-Authenticate", `Bearer realm="bulwark", error="insufficient_scope"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="gatekeep", error="insufficient_scope"`)
 			respond(w, 403, id)
 			return
 		}

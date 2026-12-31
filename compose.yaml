@@ -5,17 +5,17 @@ services:
       - "127.0.0.1:8443:8443"
       - "127.0.0.1:9090:9090"
     volumes:
-      - ${BULWARK_CONFIG:-./deploy/bulwark.yaml}:/etc/bulwark/bulwark.yaml:ro
+      - ${GATEKEEP_CONFIG:-./deploy/gatekeep.yaml}:/etc/gatekeep/gatekeep.yaml:ro
       - data:/data
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [lab, edge]
     depends_on: [vulnshop]
-    # Empty unless the storage profile is used; see deploy/bulwark.storage.yaml.
+    # Empty unless the storage profile is used; see deploy/gatekeep.storage.yaml.
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
-      BULWARK_POSTGRES_URL: "postgres://bulwark:${POSTGRES_PASSWORD:-}@postgres:5432/bulwark?sslmode=disable"
+      GATEKEEP_POSTGRES_URL: "postgres://gatekeep:${POSTGRES_PASSWORD:-}@postgres:5432/gatekeep?sslmode=disable"
   vulnshop:
     build: ./vulnshop
     read_only: true
@@ -31,8 +31,8 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: bulwark
-      POSTGRES_USER: bulwark
+      POSTGRES_DB: gatekeep
+      POSTGRES_USER: gatekeep
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     volumes: [postgres:/var/lib/postgresql/data]
     networks: [lab]

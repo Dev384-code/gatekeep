@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 func read(t *testing.T, path string) string {
@@ -25,7 +25,7 @@ func read(t *testing.T, path string) string {
 // The files for other systems name metrics and actions that must exist here.
 func TestDeployFiles(t *testing.T) {
 	source := read(t, "internal/proxy/metrics.go")
-	for _, name := range regexp.MustCompile(`bulwark_[a-z_]+`).FindAllString(read(t, "deploy/grafana/dashboards/bulwark.json"), -1) {
+	for _, name := range regexp.MustCompile(`gatekeep_[a-z_]+`).FindAllString(read(t, "deploy/grafana/dashboards/gatekeep.json"), -1) {
 		if !strings.Contains(source, "TYPE "+name) && !strings.Contains(source, `"`+name+`"`) && !strings.Contains(source, "TYPE "+strings.TrimSuffix(name, "_bucket")+" histogram") {
 			t.Error("dashboard uses an unknown metric:", name)
 		}
@@ -53,10 +53,10 @@ func TestDeployFiles(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"REDIS_PASSWORD", "BULWARK_POSTGRES_URL"} {
+	for _, name := range []string{"REDIS_PASSWORD", "GATEKEEP_POSTGRES_URL"} {
 		t.Setenv(name, "x")
 	}
-	for _, path := range []string{"bulwark.yaml", "bulwark.local.yaml", "bulwark.storage.yaml"} {
+	for _, path := range []string{"gatekeep.yaml", "gatekeep.local.yaml", "gatekeep.storage.yaml"} {
 		if _, err := config.Load("../../deploy/" + path); err != nil {
 			t.Error(path, err)
 		}

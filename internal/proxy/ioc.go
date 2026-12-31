@@ -318,7 +318,7 @@ func (g *Gateway) adminIndicators(mux *http.ServeMux) {
 		switch r.URL.Query().Get("format") {
 		case "csv":
 			w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-			w.Header().Set("Content-Disposition", `attachment; filename="bulwark-iocs.csv"`)
+			w.Header().Set("Content-Disposition", `attachment; filename="gatekeep-iocs.csv"`)
 			c := csv.NewWriter(w)
 			_ = c.Write([]string{"type", "value", "action", "note", "added", "expires"})
 			for _, v := range list {
@@ -331,7 +331,7 @@ func (g *Gateway) adminIndicators(mux *http.ServeMux) {
 			c.Flush()
 		case "stix":
 			w.Header().Set("Content-Type", "application/stix+json;version=2.1")
-			w.Header().Set("Content-Disposition", `attachment; filename="bulwark-iocs.json"`)
+			w.Header().Set("Content-Disposition", `attachment; filename="gatekeep-iocs.json"`)
 			_ = json.NewEncoder(w).Encode(stix(list))
 		default:
 			respond(w, 400, "")

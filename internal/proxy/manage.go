@@ -10,7 +10,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 //go:embed openapi.yaml

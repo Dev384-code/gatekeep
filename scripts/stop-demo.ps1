@@ -3,7 +3,7 @@ $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskRecord = Join-Path $taskRoot 'bin/demo-processes.json'
 if (-not (Test-Path $taskRecord)) { Write-Output 'No recorded demo processes.'; exit }
 $taskProcesses = Get-Content $taskRecord | ConvertFrom-Json
-foreach ($taskEntry in @(@{ Id=$taskProcesses.gateway; Name='bulwark'; Marker='bulwark.exe' },@{ Id=$taskProcesses.vulnshop; Name='python'; Marker='vulnshop/app.py' })) {
+foreach ($taskEntry in @(@{ Id=$taskProcesses.gateway; Name='gatekeep'; Marker='gatekeep.exe' },@{ Id=$taskProcesses.vulnshop; Name='python'; Marker='vulnshop/app.py' })) {
     $taskProcess = Get-Process -Id $taskEntry.Id -ErrorAction SilentlyContinue
     if ($taskProcess) {
         $taskInfo = Get-CimInstance Win32_Process -Filter "ProcessId = $($taskEntry.Id)"
@@ -11,4 +11,4 @@ foreach ($taskEntry in @(@{ Id=$taskProcesses.gateway; Name='bulwark'; Marker='b
         Stop-Process -Id $taskEntry.Id
     }
 }
-Write-Output 'Bulwark demo stopped.'
+Write-Output 'GateKeep demo stopped.'

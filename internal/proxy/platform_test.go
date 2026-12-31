@@ -24,8 +24,8 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 func kinds(g *Gateway) []string {
@@ -376,9 +376,9 @@ func TestSpool(t *testing.T) {
 
 // TestPostgres needs a real server, which CI provides.
 func TestPostgres(t *testing.T) {
-	address := os.Getenv("BULWARK_TEST_POSTGRES")
+	address := os.Getenv("GATEKEEP_TEST_POSTGRES")
 	if address == "" {
-		t.Skip("BULWARK_TEST_POSTGRES is not set")
+		t.Skip("GATEKEEP_TEST_POSTGRES is not set")
 	}
 	ctx := context.Background()
 	p, err := openPostgres(ctx, address)
@@ -519,7 +519,7 @@ func TestOperations(t *testing.T) {
 		t.Error("bad query accepted")
 	}
 	metrics := viewer.do("GET", "/metrics", "").Body.String()
-	for _, want := range []string{`bulwark_requests_total{route="test",status="403"} 1`, `bulwark_blocked_total{rule="XSS-1001",category="Cross-site scripting"} 1`, `bulwark_stage_duration_seconds_count{stage="waf"} 1`, "bulwark_upstream_errors_total 0"} {
+	for _, want := range []string{`gatekeep_requests_total{route="test",status="403"} 1`, `gatekeep_blocked_total{rule="XSS-1001",category="Cross-site scripting"} 1`, `gatekeep_stage_duration_seconds_count{stage="waf"} 1`, "gatekeep_upstream_errors_total 0"} {
 		if !strings.Contains(metrics, want) {
 			t.Errorf("no %s", want)
 		}
@@ -573,4 +573,35 @@ func TestDocumentedAPI(t *testing.T) {
 	if len(registered) < 25 {
 		t.Errorf("only %d routes found", len(registered))
 	}
+}
+
+// The dashboard's totals must not begin again after a restart.
+func TestTotalsSurviveRestart(t *testing.T) {
+	c := testConfig(t, nil)
+	c.DataDir = t.TempDir()
+	attack := "/api/products?search=%27%20OR%201%3D1%20--"
+	want := func(g *Gateway, requests, blocked float64) {
+		t.Helper()
+		var got map[string]any
+		_ = json.Unmarshal(signIn(t, g, "viewer1").do("GET", "/api/v1/stats/summary", "").Body.Bytes(), &got)
+		if got["requests"] != requests || got["blocked"] != blocked {
+			t.Fatal(got)
+		}
+	}
+	g := testGateway(t, c)
+	hit(g, "/api/x", "192.0.2.1")
+	hit(g, attack, "192.0.2.1")
+	want(g, 2, 1)
+	g.Close()
+	g = testGateway(t, c)
+	want(g, 2, 1)
+	hit(g, attack, "192.0.2.1")
+	g.Close()
+	// Installations from before the totals were saved count their stored events.
+	if err := os.Remove(filepath.Join(c.DataDir, "totals.json")); err != nil {
+		t.Fatal(err)
+	}
+	g = testGateway(t, c)
+	want(g, 3, 2)
+	g.Close()
 }

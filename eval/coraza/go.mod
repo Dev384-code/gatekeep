@@ -1,11 +1,11 @@
-module github.com/Dev384-code/bulwark/eval/coraza
+module github.com/Dev384-code/gatekeep/eval/coraza
 
 go 1.26.0
 
-replace github.com/Dev384-code/bulwark => ../..
+replace github.com/Dev384-code/gatekeep => ../..
 
 require (
-	github.com/Dev384-code/bulwark v0.0.0-00010101000000-000000000000
+	github.com/Dev384-code/gatekeep v0.0.0-00010101000000-000000000000
 	github.com/corazawaf/coraza-coreruleset/v4 v4.25.0
 	github.com/corazawaf/coraza/v3 v3.9.0
 )

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 func TestAutomaticBans(t *testing.T) {

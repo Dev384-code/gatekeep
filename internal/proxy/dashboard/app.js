@@ -34,7 +34,7 @@ function notice(text) {
 }
 $('notice').lastElementChild.onclick = () => { $('notice').hidden = true; };
 async function api(path, body, method = 'POST') {
-  const response = await fetch('/api/v1/' + path, body === undefined ? {} : { method, headers: { 'Content-Type': 'application/json', 'X-Bulwark-Local': '1', 'X-CSRF-Token': me?.csrf || '' }, body: JSON.stringify(body) });
+  const response = await fetch('/api/v1/' + path, body === undefined ? {} : { method, headers: { 'Content-Type': 'application/json', 'X-GateKeep-Local': '1', 'X-CSRF-Token': me?.csrf || '' }, body: JSON.stringify(body) });
   if (response.status === 401 && me) leave('Your session ended. Sign in again.');
   const detail = response.ok ? '' : (await response.json().catch(() => ({}))).detail;
   if (detail) throw Object.assign(Error(detail[0].toUpperCase() + detail.slice(1) + '.'), { status: response.status });
@@ -59,7 +59,7 @@ function setTheme(name) {
 }
 all('.theme').forEach(button => button.onclick = () => {
   const next = theme() === 'night' ? 'day' : 'night';
-  try { localStorage.setItem('bulwark-theme', next); } catch { /* not remembered */ }
+  try { localStorage.setItem('gatekeep-theme', next); } catch { /* not remembered */ }
   if (calm || !document.startViewTransition) return setTheme(next);
   const box = button.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2;
   // The new light spreads out from the switch.
@@ -128,7 +128,7 @@ function leave(message = '') {
   $('detail').close();
   $('app').hidden = true;
   $('gate').hidden = false;
-  document.title = 'Sign in to Bulwark';
+  document.title = 'Sign in to GateKeep';
   placeFort();
   gate('signin');
   note('signin-note', message, false);
@@ -159,7 +159,7 @@ function route() {
   const link = [...all('.top nav a')].find(a => a.hash === location.hash && !a.hidden), page = link ? link.hash.slice(1) : 'overview';
   all('.page').forEach(p => { p.hidden = p.id !== page; });
   all('.top nav a').forEach(a => a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  document.title = (link?.firstChild.textContent || 'Overview') + ' · Bulwark';
+  document.title = (link?.firstChild.textContent || 'Overview') + ' · GateKeep';
   scrollTo(0, 0);
   loaders[page]?.().catch(e => notice(e.message));
   render();
@@ -225,7 +225,7 @@ function render() {
   if (!$('overview').hidden) {
     const refused = (stats.blocked || 0) + (stats.denied || 0) + (stats.throttled || 0);
     $('refused').textContent = count(refused);
-    $('hero-sub').textContent = stats.requests ? `out of ${count(stats.requests)} requests since the gateway started` : 'No requests since the gateway started';
+    $('hero-sub').textContent = stats.requests ? `out of ${count(stats.requests)} requests since ${new Date(stats.since).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}` : 'No requests yet. Start live traffic to see it work.';
     for (const k of ['requests', 'blocked', 'denied', 'throttled']) $('f-' + k).textContent = count(stats[k]);
     $('f-p95').textContent = (stats.p95 || 0).toFixed(1) + ' ms';
     chart();
@@ -384,8 +384,8 @@ async function loadAccuracy() {
     return bar;
   };
   $('accuracy-attacks').replaceChildren(...Object.entries(attacks).sort((a, b) => b[1].total - a[1].total).map(([kind, a]) => rate(ATTACKS[kind] || kind, a.refused, a.total, a.coraza)));
-  $('accuracy-normal').replaceChildren(rate('Bulwark', normal.refused, normal.total), rate('Coraza with the OWASP rules, untuned', normal.coraza, normal.total));
-  $('accuracy-aside').textContent = `${number(normal.refused - repaired)} of Bulwark's came from one fault, since repaired: a site that states its content type twice. With the repair the same requests give ${percent(repaired, normal.total, 2)}, but that needs new data to confirm.`;
+  $('accuracy-normal').replaceChildren(rate('GateKeep', normal.refused, normal.total), rate('Coraza with the OWASP rules, untuned', normal.coraza, normal.total));
+  $('accuracy-aside').textContent = `${number(normal.refused - repaired)} of GateKeep's came from one fault, since repaired: a site that states its content type twice. With the repair the same requests give ${percent(repaired, normal.total, 2)}, but that needs new data to confirm.`;
   $('accuracy-hard').replaceChildren(rate('Innocent text wrongly refused', handmade.normal.refused, handmade.normal.total), rate('Internal address attacks caught', handmade.ssrf.refused, handmade.ssrf.total));
   $('accuracy-earlier').textContent = `An earlier version of the rules caught ${percent(earlier.holdout.refused, earlier.holdout.total)} of attacks held back from the collection it was improved on, and ${percent(earlier.independent.refused, earlier.independent.total)} from another project's list.`;
 }
@@ -465,7 +465,7 @@ async function loadAudit() {
   const plain = v => v && Object.entries(v).filter(([k]) => k !== 'ip').map(([k, x]) => `${k} ${k === 'until' ? new Date(x).toLocaleTimeString([], { hour12: false }) : typeof x === 'object' ? 'edited' : x}`).join(', ');
   const list = await api('audit');
   $('audit-list').replaceChildren(...list.reverse().map(a => {
-    const who = a.actor === 'system:detector' ? 'Bulwark' : a.actor === 'unknown' ? 'Someone' : a.actor, what = names[a.action] || a.action;
+    const who = a.actor === 'system:detector' ? 'GateKeep' : a.actor === 'unknown' ? 'Someone' : a.actor, what = names[a.action] || a.action;
     const sentence = a.action.startsWith('login') ? `${what} from ${a.target}` : a.action === 'signup' ? what : `${what} ${a.target}`;
     return el('div', { className: 'row' }, el('div', {}, el('b', { textContent: who }), ' ' + sentence, el('p', { textContent: a.action === 'user_approve' ? `As ${a.after.role}` : a.before && a.after ? `From ${plain(a.before)} to ${plain(a.after)}` : plain(a.after) || '' })), el('span', { className: 'tag', textContent: new Date(a.time).toLocaleString([], { hour12: false }) }));
   }));

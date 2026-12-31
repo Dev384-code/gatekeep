@@ -18,7 +18,7 @@ import (
 var packs embed.FS
 
 // Rule describes one detection. Every rule carries examples that must and must
-// not match; loading does not run them, but the tests and bwctl do.
+// not match; loading does not run them, but the tests and gkctl do.
 type Rule struct {
 	ID       string `yaml:"id" json:"id"`
 	Name     string `yaml:"name" json:"name"`

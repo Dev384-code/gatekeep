@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 // query selects stored events, newest first.

@@ -73,7 +73,7 @@ func checkLoopback(addr string) error {
 func main() {
 	addr := flag.String("listen", "127.0.0.1:18081", "loopback listen address")
 	issuer := flag.String("issuer", "http://127.0.0.1:18081", "iss claim")
-	audience := flag.String("audience", "bulwark-lab", "aud claim")
+	audience := flag.String("audience", "gatekeep-lab", "aud claim")
 	flag.Parse()
 	if err := checkLoopback(*addr); err != nil {
 		log.Fatal(err)

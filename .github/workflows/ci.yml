@@ -16,12 +16,12 @@ jobs:
         ports: ["6379:6379"]
       postgres:
         image: postgres:16-alpine
-        env: {POSTGRES_PASSWORD: ci-only, POSTGRES_DB: bulwark}
+        env: {POSTGRES_PASSWORD: ci-only, POSTGRES_DB: gatekeep}
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     env:
-      BULWARK_TEST_REDIS: localhost:6379
-      BULWARK_TEST_POSTGRES: postgres://postgres:ci-only@localhost:5432/bulwark?sslmode=disable
+      GATEKEEP_TEST_REDIS: localhost:6379
+      GATEKEEP_TEST_POSTGRES: postgres://postgres:ci-only@localhost:5432/gatekeep?sslmode=disable
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
@@ -34,7 +34,7 @@ jobs:
       - run: go tool cover -func=coverage.out | tail -1
       - run: cd eval/coraza && go vet ./...
       - run: python3 -m unittest discover -s vulnshop -p 'test_*.py'
-      - run: go build -o bin/bulwark ./cmd/bulwark && go build -o bin/devissuer ./cmd/devissuer && python3 scripts/smoke.py
+      - run: go build -o bin/gatekeep ./cmd/gatekeep && go build -o bin/devissuer ./cmd/devissuer && python3 scripts/smoke.py
   scan:
     runs-on: ubuntu-latest
     steps:
@@ -53,6 +53,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
       - run: cp .env.example .env && docker compose --profile storage --profile monitoring config --quiet
-      - run: docker build -t bulwark:ci .
+      - run: docker build -t gatekeep:ci .
       - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        with: {image-ref: "bulwark:ci", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true}
+        with: {image-ref: "gatekeep:ci", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true}

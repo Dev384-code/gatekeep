@@ -13,11 +13,11 @@ import (
 )
 
 // servers returns the Redis addresses to test: an in-process imitation always,
-// and a real server when BULWARK_TEST_REDIS names one, as CI does.
+// and a real server when GATEKEEP_TEST_REDIS names one, as CI does.
 func servers(t *testing.T) map[string]string {
 	m := miniredis.RunT(t)
 	out := map[string]string{"miniredis": m.Addr()}
-	if real := os.Getenv("BULWARK_TEST_REDIS"); real != "" {
+	if real := os.Getenv("GATEKEEP_TEST_REDIS"); real != "" {
 		out["redis"] = real
 	}
 	return out

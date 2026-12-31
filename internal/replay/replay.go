@@ -1,5 +1,5 @@
 // Package replay judges labeled requests and counts how many a firewall
-// refuses. It is shared by the evaluations of Bulwark and of its baseline.
+// refuses. It is shared by the evaluations of GateKeep and of its baseline.
 package replay
 
 import (

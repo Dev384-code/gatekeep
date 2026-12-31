@@ -9,7 +9,7 @@ try {
         if (-not (Test-Path $taskGo)) { $taskGo = (Get-Command go).Source }
         $env:GOPATH = Join-Path $taskRoot '.tools/gopath'
         $env:GOCACHE = Join-Path $taskRoot '.tools/gocache'
-        & $taskGo build -o bin/bulwark.exe ./cmd/bulwark
+        & $taskGo build -o bin/gatekeep.exe ./cmd/gatekeep
         if ($LASTEXITCODE -ne 0) { throw 'Gateway build failed' }
     }
     foreach ($taskPort in @(8443,9090,18080)) {
@@ -18,7 +18,7 @@ try {
     # Credentials are generated once and kept only in the ignored bin directory.
     # Delete bin/demo.yaml to generate new ones.
     if (-not ((Test-Path bin/demo.yaml) -and (Test-Path bin/demo-credentials.txt))) {
-    $taskExe = Join-Path $taskRoot 'bin/bulwark.exe'
+    $taskExe = Join-Path $taskRoot 'bin/gatekeep.exe'
     $taskBytes = New-Object byte[] 12
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($taskBytes)
     $taskPassword = -join ($taskBytes | ForEach-Object { $_.ToString('x2') })
@@ -56,7 +56,7 @@ routes:
     $taskPython = (Get-Command python).Source
     $taskLab = Start-Process -FilePath $taskPython -ArgumentList @('vulnshop/app.py') -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput 'bin/vulnshop.log' -RedirectStandardError 'bin/vulnshop.error.log' -PassThru
     try {
-        $taskGateway = Start-Process -FilePath (Join-Path $taskRoot 'bin/bulwark.exe') -ArgumentList @('-config','bin/demo.yaml') -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput 'bin/gateway.log' -RedirectStandardError 'bin/gateway.error.log' -PassThru
+        $taskGateway = Start-Process -FilePath (Join-Path $taskRoot 'bin/gatekeep.exe') -ArgumentList @('-config','bin/demo.yaml') -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput 'bin/gateway.log' -RedirectStandardError 'bin/gateway.error.log' -PassThru
         @{ gateway = $taskGateway.Id; vulnshop = $taskLab.Id } | ConvertTo-Json | Set-Content bin/demo-processes.json
         $taskReady = $false
         for ($taskAttempt=0; $taskAttempt -lt 40; $taskAttempt++) {
@@ -68,7 +68,7 @@ routes:
             Start-Sleep -Milliseconds 250
         }
         if (-not $taskReady) { throw 'Gateway readiness timed out' }
-        Write-Output 'Bulwark is running.'
+        Write-Output 'GateKeep is running.'
         Get-Content bin/demo-credentials.txt
         Write-Output 'Products: http://127.0.0.1:8443/api/products'
         Write-Output 'Stop: powershell -ExecutionPolicy Bypass -File scripts/stop-demo.ps1'

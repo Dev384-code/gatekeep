@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 // AuditRecord describes one administrative or automatic change.
@@ -107,6 +107,10 @@ func (g *Gateway) openStorage(c *config.Config) error {
 		return err
 	}
 	g.state.journal = j
+	path := filepath.Join(dir, "totals.json")
+	g.state.all = loadTotals(path, j.path)
+	g.totalsDone = make(chan struct{})
+	go g.keepTotals(path, totals{}, g.closed)
 	g.state.events = append(g.state.events, recent...)
 	g.auditPath = filepath.Join(dir, "audit.jsonl")
 	g.audits = readLines[AuditRecord](g.auditPath)
@@ -125,6 +129,9 @@ func (g *Gateway) Close() {
 	close(g.closed)
 	for _, f := range g.forwarders {
 		<-f.done
+	}
+	if g.totalsDone != nil {
+		<-g.totalsDone
 	}
 	if g.state.journal != nil {
 		g.state.journal.close()

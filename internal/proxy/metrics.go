@@ -90,10 +90,10 @@ func (g *Gateway) writeMetrics(w http.ResponseWriter, _ *http.Request) {
 	}
 	g.metrics.mu.Lock()
 	defer g.metrics.mu.Unlock()
-	labeled("bulwark_requests_total", "route", "status", g.metrics.requests)
-	labeled("bulwark_blocked_total", "rule", "category", g.metrics.blocked)
-	fmt.Fprintf(w, "# TYPE bulwark_upstream_errors_total counter\nbulwark_upstream_errors_total %d\n", g.metrics.upstreams)
-	fmt.Fprint(w, "# TYPE bulwark_stage_duration_seconds histogram\n")
+	labeled("gatekeep_requests_total", "route", "status", g.metrics.requests)
+	labeled("gatekeep_blocked_total", "rule", "category", g.metrics.blocked)
+	fmt.Fprintf(w, "# TYPE gatekeep_upstream_errors_total counter\ngatekeep_upstream_errors_total %d\n", g.metrics.upstreams)
+	fmt.Fprint(w, "# TYPE gatekeep_stage_duration_seconds histogram\n")
 	for _, name := range []string{"rate_limit", "auth", "waf"} {
 		s := g.metrics.stages[name]
 		if s == nil {
@@ -102,28 +102,28 @@ func (g *Gateway) writeMetrics(w http.ResponseWriter, _ *http.Request) {
 		var total uint64
 		for i, most := range stageBuckets {
 			total += s.buckets[i]
-			fmt.Fprintf(w, "bulwark_stage_duration_seconds_bucket{stage=%q,le=\"%g\"} %d\n", name, most, total)
+			fmt.Fprintf(w, "gatekeep_stage_duration_seconds_bucket{stage=%q,le=\"%g\"} %d\n", name, most, total)
 		}
-		fmt.Fprintf(w, "bulwark_stage_duration_seconds_bucket{stage=%q,le=\"+Inf\"} %d\nbulwark_stage_duration_seconds_sum{stage=%q} %g\nbulwark_stage_duration_seconds_count{stage=%q} %d\n", name, s.count, name, s.sum, name, s.count)
+		fmt.Fprintf(w, "gatekeep_stage_duration_seconds_bucket{stage=%q,le=\"+Inf\"} %d\ngatekeep_stage_duration_seconds_sum{stage=%q} %g\ngatekeep_stage_duration_seconds_count{stage=%q} %d\n", name, s.count, name, s.sum, name, s.count)
 	}
 	g.state.mu.Lock()
 	defer g.state.mu.Unlock()
-	fmt.Fprintf(w, "# TYPE bulwark_ratelimit_rejections_total counter\nbulwark_ratelimit_rejections_total %d\n# TYPE bulwark_auth_denied_total counter\nbulwark_auth_denied_total %d\n", g.state.throttled, g.state.denied)
-	fmt.Fprint(w, "# TYPE bulwark_request_duration_seconds histogram\n")
+	fmt.Fprintf(w, "# TYPE gatekeep_ratelimit_rejections_total counter\ngatekeep_ratelimit_rejections_total %d\n# TYPE gatekeep_auth_denied_total counter\ngatekeep_auth_denied_total %d\n", g.state.throttled, g.state.denied)
+	fmt.Fprint(w, "# TYPE gatekeep_request_duration_seconds histogram\n")
 	var total uint64
 	for i, most := range latencyBuckets {
 		total += g.state.latency[i]
-		fmt.Fprintf(w, "bulwark_request_duration_seconds_bucket{le=\"%g\"} %d\n", most/1000, total)
+		fmt.Fprintf(w, "gatekeep_request_duration_seconds_bucket{le=\"%g\"} %d\n", most/1000, total)
 	}
-	fmt.Fprintf(w, "bulwark_request_duration_seconds_bucket{le=\"+Inf\"} %d\nbulwark_request_duration_seconds_sum %g\nbulwark_request_duration_seconds_count %d\n", g.state.requests, g.state.latencySum/1000, g.state.requests)
-	fmt.Fprintf(w, "# TYPE bulwark_active_bans gauge\nbulwark_active_bans %d\n", bans)
+	fmt.Fprintf(w, "gatekeep_request_duration_seconds_bucket{le=\"+Inf\"} %d\ngatekeep_request_duration_seconds_sum %g\ngatekeep_request_duration_seconds_count %d\n", g.state.requests, g.state.latencySum/1000, g.state.requests)
+	fmt.Fprintf(w, "# TYPE gatekeep_active_bans gauge\ngatekeep_active_bans %d\n", bans)
 	if j := g.state.journal; j != nil {
-		fmt.Fprintf(w, "# TYPE bulwark_events_dropped_total counter\nbulwark_events_dropped_total %d\n# TYPE bulwark_event_queue_depth gauge\nbulwark_event_queue_depth %d\n", j.dropped.Load(), len(j.queue))
+		fmt.Fprintf(w, "# TYPE gatekeep_events_dropped_total counter\ngatekeep_events_dropped_total %d\n# TYPE gatekeep_event_queue_depth gauge\ngatekeep_event_queue_depth %d\n", j.dropped.Load(), len(j.queue))
 	}
 	for i, f := range g.forwarders {
 		if i == 0 {
-			fmt.Fprint(w, "# TYPE bulwark_forward_dropped_total counter\n")
+			fmt.Fprint(w, "# TYPE gatekeep_forward_dropped_total counter\n")
 		}
-		fmt.Fprintf(w, "bulwark_forward_dropped_total{to=%q} %d\n", f.name, f.dropped.Load())
+		fmt.Fprintf(w, "gatekeep_forward_dropped_total{to=%q} %d\n", f.name, f.dropped.Load())
 	}
 }

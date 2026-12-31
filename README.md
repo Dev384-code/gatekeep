@@ -1,4 +1,4 @@
-# Bulwark
+# GateKeep
 
 A Go API security gateway and local security lab, under active development from the project blueprint.
 
@@ -45,7 +45,7 @@ python vulnshop/app.py
 ```
 
 ```powershell
-go run ./cmd/bulwark -config deploy/bulwark.local.yaml
+go run ./cmd/gatekeep -config deploy/gatekeep.local.yaml
 ```
 
 Local configuration binds both listeners to loopback. An optional TLS certificate and key can be set using `tls_cert` and `tls_key`; TLS then requires version 1.2 or newer.
@@ -59,7 +59,7 @@ The dashboard centers on a live 3D star fort: each request the gateway decides f
 Without configured users the admin API is closed. Create a hash (the password is read from standard input, at least 12 characters) and add the user:
 
 ```powershell
-go run ./cmd/bulwark -hash-password
+go run ./cmd/gatekeep -hash-password
 ```
 
 ```yaml
@@ -84,7 +84,7 @@ A route can disable a rule that misfires: `waf_exclusions: [{rule: XSS-1001, fie
 
 ## Authentication
 
-Routes are open unless they set `auth: required`. Generate a key with `go run ./cmd/bulwark -generate-api-key`; only its SHA-256 goes in the configuration.
+Routes are open unless they set `auth: required`. Generate a key with `go run ./cmd/gatekeep -generate-api-key`; only its SHA-256 goes in the configuration.
 
 ```yaml
 auth:
@@ -96,7 +96,7 @@ auth:
       revoked: false                     # set true to revoke; applied on hot reload
   jwt:
     issuer: http://127.0.0.1:18081
-    audience: bulwark-lab
+    audience: gatekeep-lab
     jwks_url: http://127.0.0.1:18081/.well-known/jwks.json   # HTTPS unless loopback
     algorithms: [RS256, ES256]           # the only two allowed; this is the default
     clock_skew_seconds: 30               # 0..300, default 30
@@ -125,13 +125,13 @@ curl.exe -X POST "http://127.0.0.1:18081/token?sub=alice&scope=products:read"
 go test ./...
 go vet ./...
 python -m unittest discover -s vulnshop -p 'test_*.py'
-go build -o bin/bulwark.exe ./cmd/bulwark
+go build -o bin/gatekeep.exe ./cmd/gatekeep
 go build -o bin/devissuer.exe ./cmd/devissuer
 python scripts/smoke.py
 go run ./cmd/loadtest
 ```
 
-CI runs Go formatting, vet, race-enabled tests, Python fixture tests, Compose validation, and the gateway image build. A CI workflow file exists; no remote CI run has occurred yet. The smoke script starts the gateway, lab and development issuer on available localhost ports and stops them after verification. On Linux/macOS build to `bin/bulwark` and `bin/devissuer` instead.
+CI runs Go formatting, vet, race-enabled tests, Python fixture tests, Compose validation, and the gateway image build. A CI workflow file exists; no remote CI run has occurred yet. The smoke script starts the gateway, lab and development issuer on available localhost ports and stops them after verification. On Linux/macOS build to `bin/gatekeep` and `bin/devissuer` instead.
 
 ## Design and delivery
 

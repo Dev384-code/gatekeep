@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 def products(search):
     with sqlite3.connect(":memory:") as db:
         db.executescript("CREATE TABLE products(id INTEGER, name TEXT, price REAL);"
-                         "INSERT INTO products VALUES(1,'Bulwark hoodie',49),(2,'Security notebook',12),(3,'Lab sticker',3);")
+                         "INSERT INTO products VALUES(1,'GateKeep hoodie',49),(2,'Security notebook',12),(3,'Lab sticker',3);")
         # Intentional lab vulnerability, used to demonstrate gateway protection.
         return db.execute("SELECT id,name,price FROM products WHERE name LIKE '%" + search + "%'").fetchall()
 
@@ -20,7 +20,7 @@ def products(search):
 FILES = {"public/readme.txt": "Welcome to VulnShop", "secret/flag.txt": "FLAG{traversal}", "../../etc/passwd": "root:x:0:0:simulated"}
 REVIEWS = deque(["Great hoodie!"], maxlen=100)
 USERS = {"demo": "demo", "alice": "sunshine"}  # Intentionally weak; fictional people.
-ORDERS = {1: {"id": 1, "owner": "demo", "item": "Bulwark hoodie"}, 2: {"id": 2, "owner": "alice", "item": "Security notebook"}}
+ORDERS = {1: {"id": 1, "owner": "demo", "item": "GateKeep hoodie"}, 2: {"id": 2, "owner": "alice", "item": "Security notebook"}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
             except sqlite3.Error:
                 status, result = 400, {"error": "invalid search"}
         elif parsed.path == "/api/orders":
-            result = {"orders": [{"id": 1, "item": "Bulwark hoodie"}], "caller": self.headers.get("X-Auth-Principal")}
+            result = {"orders": [{"id": 1, "item": "GateKeep hoodie"}], "caller": self.headers.get("X-Auth-Principal")}
         elif parsed.path.startswith("/api/orders/"):
             # Intentionally shows any order to anyone (broken object-level authorization).
             order = ORDERS.get(int(parsed.path[12:])) if parsed.path[12:].isdecimal() else None

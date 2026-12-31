@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 const (
@@ -141,7 +141,7 @@ func (a *alerts) run(stop <-chan struct{}) {
 }
 
 func (a *alerts) send(x Alert) bool {
-	text := fmt.Sprintf("[%s] Bulwark: %s (source %s)", strings.ToUpper(x.Severity), x.Message, x.Source)
+	text := fmt.Sprintf("[%s] GateKeep: %s (source %s)", strings.ToUpper(x.Severity), x.Message, x.Source)
 	var payload any = x
 	if u, err := url.Parse(a.webhook); err == nil {
 		switch host := u.Hostname(); {

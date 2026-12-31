@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bulwark</title>
+<title>GateKeep</title>
 <link rel="icon" href="/favicon.svg">
 <script src="/theme.js"></script>
 <link rel="preload" href="/archivo.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,7 +19,7 @@
 
 <section id="gate" class="gate" hidden>
   <div class="gate-scene" id="gate-scene">
-    <a class="brand" href="/"><svg><use href="#mark"/></svg>Bulwark</a>
+    <a class="brand" href="/"><svg><use href="#mark"/></svg>GateKeep</a>
     <p class="gate-line">Every request meets the wall first.</p>
   </div>
   <div class="gate-panel">
@@ -62,7 +62,7 @@
 
 <div id="app" hidden>
   <header class="top">
-    <a class="brand" href="#overview"><svg><use href="#mark"/></svg>Bulwark</a>
+    <a class="brand" href="#overview"><svg><use href="#mark"/></svg>GateKeep</a>
     <nav aria-label="Main">
       <a href="#overview">Overview</a><a href="#events">Events</a><a href="#alerts">Alerts</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#threats">Threats</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a><a href="#about">About</a>
     </nav>
@@ -133,7 +133,7 @@
       <h1>Accuracy</h1><p class="lede" id="accuracy-lede"></p>
       <dl class="figures three" id="accuracy-figures"></dl>
       <div class="split even">
-        <section class="panel"><header><div><h2>Attacks caught, by type</h2><p>Collected after the rules were finished</p></div></header><p class="legend"><span class="swatch"></span>Bulwark<span class="was"></span>Coraza with the OWASP rules, untuned</p><div id="accuracy-attacks" class="bars"></div></section>
+        <section class="panel"><header><div><h2>Attacks caught, by type</h2><p>Collected after the rules were finished</p></div></header><p class="legend"><span class="swatch"></span>GateKeep<span class="was"></span>Coraza with the OWASP rules, untuned</p><div id="accuracy-attacks" class="bars"></div></section>
         <section class="panel"><header><div><h2>Normal requests wrongly refused</h2><p>Lower is better</p></div></header><div id="accuracy-normal" class="bars"></div><p class="aside" id="accuracy-aside"></p>
           <header class="next"><div><h2>Difficult cases</h2><p>Written by hand to be easy to misjudge</p></div></header><div id="accuracy-hard" class="bars"></div></section>
       </div>
@@ -141,11 +141,11 @@
     </section>
 
     <section id="threats" class="page" hidden>
-      <h1>Known threats</h1><p class="lede">Indicators of compromise (IOCs): addresses, tools and paths that are known to belong to attackers. Bulwark spots them before it looks at anything else.</p>
+      <h1>Known threats</h1><p class="lede">Indicators of compromise (IOCs): addresses, tools and paths that are known to belong to attackers. GateKeep spots them before it looks at anything else.</p>
       <div class="split even">
         <section class="panel" data-role="analyst"><header><div><h2>Add to the list</h2><p>One per line. Paste from a security report or a published blocklist</p></div></header>
           <form id="new-ioc" class="stack"><label>Indicators<textarea id="i-text" rows="6" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24&#10;ua:sqlmap&#10;/wp-login.php" required></textarea></label><label>When one is seen<select id="i-action"><option value="watch">Only alert</option><option value="block">Refuse and alert</option></select></label><label>Where it came from<input id="i-note" maxlength="200" placeholder="Report or website name"></label><label>Keep for days<input id="i-days" type="number" min="1" max="365" value="90" required></label><button class="primary">Add</button></form></section>
-        <section class="panel prose"><h2>Good to know</h2><p>Start with <b>Only alert</b>. Many people can share one address, so a list that is wrong or old would lock out innocent visitors.</p><p>Entries expire, because addresses change owners. Private and local addresses are not accepted, so a bad list cannot lock you out.</p><p>Lists stay on this computer. Bulwark never sends your visitors' addresses to a lookup service, and a download holds only this list.</p>
+        <section class="panel prose"><h2>Good to know</h2><p>Start with <b>Only alert</b>. Many people can share one address, so a list that is wrong or old would lock out innocent visitors.</p><p>Entries expire, because addresses change owners. Private and local addresses are not accepted, so a bad list cannot lock you out.</p><p>Lists stay on this computer. GateKeep never sends your visitors' addresses to a lookup service, and a download holds only this list.</p>
           <div class="controls" data-role="analyst"><a class="quiet small" href="/api/v1/iocs/export?format=csv" download>Download CSV</a><a class="quiet small" href="/api/v1/iocs/export?format=stix" download>Download STIX 2.1</a></div></section>
       </div>
       <section class="panel"><header><div><h2>The list</h2><p id="ioc-count"></p></div></header><div id="ioc-list" class="rows"></div></section>
@@ -173,37 +173,37 @@
     </section>
 
     <section id="about" class="page" hidden>
-      <h1>About Bulwark</h1><p class="lede">Bulwark is a security guard for web APIs. It stands in front of your application, lets normal visitors through and turns attackers away.</p>
+      <h1>About GateKeep</h1><p class="lede">GateKeep is a security guard for web APIs. It stands in front of your application, lets normal visitors through and turns attackers away.</p>
       <div class="switch about-switch" id="about-switch"><button type="button" data-about="does" aria-pressed="true">What it does</button><button type="button" data-about="how" aria-pressed="false">How it works</button></div>
 
       <div id="about-does">
         <ul class="abilities">
           <li><h2>Checks every request</h2><p>Looks for SQL injection, scripts, path traversal, system commands, internal addresses and other known attacks before your API sees them.</p><a href="#rules">See the rules</a></li>
-          <li><h2>Sees through disguises</h2><p>Attackers encode or split their text to hide it. Bulwark undoes that first, then checks what is left.</p><a href="#accuracy">See how accurate it is</a></li>
+          <li><h2>Sees through disguises</h2><p>Attackers encode or split their text to hide it. GateKeep undoes that first, then checks what is left.</p><a href="#accuracy">See how accurate it is</a></li>
           <li><h2>Knows who is calling</h2><p>Routes can require an API key or a signed token, with permission for each kind of request.</p><a href="#routes">See the routes</a></li>
           <li><h2>Slows down floods</h2><p>Each address gets a fair number of requests. Anything above that has to wait.</p><a href="#routes">See the limits</a></li>
           <li><h2>Bans attackers by itself</h2><p>Password guessing, path scanning and repeated attacks lead to a ban: 15 minutes at first, then an hour, then a day.</p><a href="#bans">See the bans</a></li>
-          <li><h2>Recognises known threats</h2><p>Add addresses, tools and paths from security reports, and Bulwark alerts you or refuses them at once.</p><a href="#threats">See known threats</a></li>
+          <li><h2>Recognises known threats</h2><p>Add addresses, tools and paths from security reports, and GateKeep alerts you or refuses them at once.</p><a href="#threats">See known threats</a></li>
           <li><h2>Tells you what matters</h2><p>Attack patterns become alerts, with repeats counted together so that you are not flooded.</p><a href="#alerts">See the alerts</a></li>
           <li><h2>Remembers what happened</h2><p>Every decision is recorded with its reason, and you can search older ones.</p><a href="#events">See the events</a></li>
           <li><h2>Keeps the team in order</h2><p>Viewers look, analysts ban and test, admins change settings. New accounts wait for approval, and changes are logged.</p></li>
         </ul>
-        <section class="panel prose"><h2>About this project</h2><p>Bulwark is a learning and portfolio project that runs on your own computer. It protects VulnShop, a small practice shop that is weak on purpose, so that attacks can be shown safely.</p><p>No firewall catches everything. Bulwark is one layer of protection, and it is not ready to guard a real business yet. The <a href="#accuracy">Accuracy</a> page shows what it gets wrong.</p></section>
+        <section class="panel prose"><h2>About this project</h2><p>GateKeep is a learning and portfolio project that runs on your own computer. It protects VulnShop, a small practice shop that is weak on purpose, so that attacks can be shown safely.</p><p>No firewall catches everything. GateKeep is one layer of protection, and it is not ready to guard a real business yet. The <a href="#accuracy">Accuracy</a> page shows what it gets wrong.</p></section>
       </div>
 
       <div id="about-how" hidden>
         <section class="panel"><header><div><h2>The path of a request</h2><p>Checked in this order, usually within a few thousandths of a second</p></div><div class="controls"><button class="quiet small" type="button" data-follow="6">Follow a normal request</button><button class="quiet small" type="button" data-follow="5">Follow an attack</button></div></header>
           <ol class="journey" id="journey">
-            <li data-step="1"><b>A request arrives</b><p>Someone opens a page or an app calls your API. Bulwark gives the request its own ID.</p></li>
+            <li data-step="1"><b>A request arrives</b><p>Someone opens a page or an app calls your API. GateKeep gives the request its own ID.</p></li>
             <li data-step="2"><b>Is this address allowed?</b><p>Banned, denied and known bad addresses are refused here, before anything else happens.</p></li>
-            <li data-step="3"><b>Is it asking too often?</b><p>Bulwark finds the matching route and counts the requests from that address. Too many, and it has to wait.</p></li>
+            <li data-step="3"><b>Is it asking too often?</b><p>GateKeep finds the matching route and counts the requests from that address. Too many, and it has to wait.</p></li>
             <li data-step="4"><b>Who is calling?</b><p>On protected routes the API key or token must be valid and have the right permission.</p></li>
             <li data-step="5"><b>Does it look like an attack?</b><p>The address, headers and contents are decoded and compared with the rules. Each match adds points, and 5 points normally means refused.</p></li>
-            <li data-step="6"><b>It reaches your API</b><p>Only requests that passed every check get here. The answer goes back through Bulwark, which hides internal error details.</p></li>
+            <li data-step="6"><b>It reaches your API</b><p>Only requests that passed every check get here. The answer goes back through GateKeep, which hides internal error details.</p></li>
           </ol>
           <p class="outcome" id="journey-result" role="status">Choose a request above to follow it. This is an illustration; nothing is sent.</p></section>
         <div class="split even">
-          <section class="panel prose"><h2>After the decision</h2><p>Bulwark records what it decided and why. It then looks at the recent past of that address: many wrong passwords, many missing pages or many blocked attacks lead to an alert and a ban.</p><p>For a blocked request it keeps a short piece of the matching text, with likely secrets removed. It does not keep the full contents.</p></section>
+          <section class="panel prose"><h2>After the decision</h2><p>GateKeep records what it decided and why. It then looks at the recent past of that address: many wrong passwords, many missing pages or many blocked attacks lead to an alert and a ban.</p><p>For a blocked request it keeps a short piece of the matching text, with likely secrets removed. It does not keep the full contents.</p></section>
           <section class="panel prose"><h2>Where the numbers come from</h2><p>This website reads them from the gateway and updates about once a second. <b>Start live traffic</b> and <b>Run attack</b> send real requests through the real checks, from made-up addresses marked as simulated.</p><p>Everything runs on this computer, and the pages load nothing from the internet.</p></section>
         </div>
         <section class="panel"><header><h2>What each page is for</h2></header><dl class="guide"><div><dt>Overview</dt><dd>live traffic and totals</dd></div><div><dt>Events</dt><dd>every decision and its reason</dd></div><div><dt>Alerts</dt><dd>patterns a person should look at</dd></div><div><dt>Rules</dt><dd>what the firewall looks for, and a safe place to try a payload</dd></div><div><dt>Accuracy</dt><dd>measured results, including what it misses</dd></div><div><dt>Threats</dt><dd>addresses, tools and paths known to belong to attackers</dd></div><div><dt>Bans</dt><dd>who is locked out and until when</dd></div><div><dt>Routes</dt><dd>how each path is protected</dd></div><div><dt>People and Audit</dt><dd>accounts and who changed what, for admins</dd></div></dl></section>

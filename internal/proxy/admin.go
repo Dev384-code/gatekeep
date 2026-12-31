@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/shared"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/shared"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 //go:embed dashboard/*
@@ -54,6 +54,7 @@ type state struct {
 	blocks     uint64
 	throttled  uint64
 	denied     uint64
+	all        totals
 	latency    [len(latencyBuckets)]uint64
 	latencySum float64
 	journal    *journal
@@ -71,6 +72,7 @@ func (s *state) record(e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests++
+	s.all.add(e)
 	if e.Action == "waf_block" || e.Action == "ban_block" || e.Action == "ioc_block" || e.Action == "deny_list" {
 		s.blocks++
 	}
@@ -174,7 +176,7 @@ func (g *Gateway) Admin() http.Handler {
 	})
 	mux.HandleFunc("GET /api/v1/stats/summary", func(w http.ResponseWriter, r *http.Request) {
 		g.state.mu.Lock()
-		out := map[string]any{"requests": g.state.requests, "blocked": g.state.blocks, "throttled": g.state.throttled, "denied": g.state.denied, "retained": len(g.state.events), "capacity": 500, "storage": "memory"}
+		out := map[string]any{"requests": g.state.all.Requests, "blocked": g.state.all.Blocked, "throttled": g.state.all.Throttled, "denied": g.state.all.Denied, "since": g.state.all.Since, "retained": len(g.state.events), "capacity": 500, "storage": "memory"}
 		durations := make([]float64, len(g.state.events))
 		for i, e := range g.state.events {
 			durations[i] = e.Duration
@@ -296,7 +298,7 @@ func (g *Gateway) Admin() http.Handler {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
-			if r.Header.Get("X-Bulwark-Local") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			if r.Header.Get("X-GateKeep-Local") != "1" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 				respond(w, 403, "")
 				return
 			}

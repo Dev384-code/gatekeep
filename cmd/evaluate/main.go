@@ -13,10 +13,10 @@ import (
 	"net/http/httptest"
 	"os"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/proxy"
-	"github.com/Dev384-code/bulwark/internal/replay"
-	"github.com/Dev384-code/bulwark/internal/waf"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/proxy"
+	"github.com/Dev384-code/gatekeep/internal/replay"
+	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
 func main() {

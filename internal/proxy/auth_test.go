@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dev384-code/bulwark/internal/auth"
-	"github.com/Dev384-code/bulwark/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/auth"
+	"github.com/Dev384-code/gatekeep/internal/config"
 )
 
 func TestRouteAuthentication(t *testing.T) {

@@ -1,4 +1,4 @@
-// Command bwctl manages a running gateway through its admin API.
+// Command gkctl manages a running gateway through its admin API.
 package main
 
 import (
@@ -16,11 +16,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Dev384-code/bulwark/internal/config"
-	"github.com/Dev384-code/bulwark/internal/proxy"
+	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/proxy"
 )
 
-const usage = `Usage: bwctl [-admin URL] COMMAND
+const usage = `Usage: gkctl [-admin URL] COMMAND
 
   check FILE             validate a configuration file; needs no gateway
   status                 totals since the gateway started
@@ -34,10 +34,10 @@ const usage = `Usage: bwctl [-admin URL] COMMAND
   bans remove IP         lift a ban
   reload                 apply the configuration file
 
-All but check sign in with BULWARK_USER and BULWARK_PASSWORD from the environment.
+All but check sign in with GATEKEEP_USER and GATEKEEP_PASSWORD from the environment.
 `
 
-var errUsage = errors.New("unknown command; run bwctl without arguments for help")
+var errUsage = errors.New("unknown command; run gkctl without arguments for help")
 
 type client struct {
 	base, csrf string
@@ -58,7 +58,7 @@ func (c *client) call(method, path string, in, out any) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Bulwark-Local", "1")
+	req.Header.Set("X-GateKeep-Local", "1")
 	req.Header.Set("X-CSRF-Token", c.csrf)
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -86,7 +86,7 @@ func dial(base, user, password string) (*client, error) {
 		return nil, errors.New("use https for an admin address that is not on this computer")
 	}
 	if user == "" || password == "" {
-		return nil, errors.New("set BULWARK_USER and BULWARK_PASSWORD")
+		return nil, errors.New("set GATEKEEP_USER and GATEKEEP_PASSWORD")
 	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
@@ -227,13 +227,13 @@ func main() {
 		}
 	} else {
 		var c *client
-		if c, err = dial(*admin, os.Getenv("BULWARK_USER"), os.Getenv("BULWARK_PASSWORD")); err == nil {
+		if c, err = dial(*admin, os.Getenv("GATEKEEP_USER"), os.Getenv("GATEKEEP_PASSWORD")); err == nil {
 			err = run(c, args, os.Stdout)
 			_ = c.call("POST", "logout", struct{}{}, nil)
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "bwctl:", err)
+		fmt.Fprintln(os.Stderr, "gkctl:", err)
 		os.Exit(1)
 	}
 }
