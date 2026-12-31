@@ -29,7 +29,7 @@ services:
     networks: [lab]
     profiles: [storage]
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: gatekeep
       POSTGRES_USER: gatekeep
