@@ -166,7 +166,7 @@ func syslog(address string) func([][]byte) error {
 		}
 		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if _, err = conn.Write(b.Bytes()); err != nil {
-			conn.Close()
+			_ = conn.Close()
 			conn = nil
 		}
 		return err
@@ -193,7 +193,7 @@ func splunk(url, token string) func([][]byte) error {
 		if err != nil {
 			return err
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 		if res.StatusCode >= 300 {
 			return fmt.Errorf("status %d", res.StatusCode)
 		}

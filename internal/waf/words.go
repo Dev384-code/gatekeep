@@ -17,7 +17,7 @@ func newMatcher(words []string) *matcher {
 			if m.next[s][c] == 0 {
 				m.next = append(m.next, [256]int32{})
 				m.word = append(m.word, "")
-				m.next[s][c] = int32(len(m.next) - 1)
+				m.next[s][c] = int32(len(m.next) - 1) // #nosec G115 -- one state per letter of the built-in keywords
 			}
 			s = m.next[s][c]
 		}

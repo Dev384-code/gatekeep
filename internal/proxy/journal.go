@@ -70,7 +70,9 @@ func openJournalWith(dir string, db database, keep time.Duration) (*journal, []E
 	if err != nil {
 		return nil, nil, err
 	}
-	f.Close()
+	if err = f.Close(); err != nil {
+		return nil, nil, err
+	}
 	go j.run()
 	return j, recent, nil
 }

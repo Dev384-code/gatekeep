@@ -18,8 +18,11 @@ import (
 	"github.com/Dev384-code/gatekeep/internal/ratelimit"
 )
 
+// Timeout limits one Redis operation of the stores opened after it is set. A
+// slower answer counts as an outage.
+var Timeout = 150 * time.Millisecond
+
 const (
-	timeout = 150 * time.Millisecond
 	// pause is how long Redis is left alone after a failure, so that an outage
 	// costs one timeout now and then instead of one per request.
 	pause   = 3 * time.Second
@@ -50,7 +53,7 @@ type Store struct {
 }
 
 // New returns a store. An empty address keeps everything in memory.
-func New(address, password string) *Store { return open(address, password, timeout) }
+func New(address, password string) *Store { return open(address, password, Timeout) }
 
 func open(address, password string, timeout time.Duration) *Store {
 	s := &Store{limit: timeout, limiter: ratelimit.New(), windows: ratelimit.NewWindows(), bans: map[string]Ban{}}

@@ -42,23 +42,23 @@ func (g *Gateway) demo(w http.ResponseWriter, r *http.Request) {
 		g.ServeHTTP(rec, req)
 		return rec
 	}
-	ip := fmt.Sprintf("198.51.100.%d", 1+rand.IntN(254))
+	ip := fmt.Sprintf("198.51.100.%d", 1+rand.IntN(254)) // #nosec G404 -- a made-up name or address for the demo
 	statuses := []int{}
 	switch input.Kind {
 	case "bruteforce":
-		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
+		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254)) // #nosec G404 -- a made-up name or address for the demo
 		for i := range 12 {
 			statuses = append(statuses, send("/api/orders", ip, http.Header{"X-Api-Key": {fmt.Sprintf("guess-%d", i)}}, "").Code)
 		}
 	case "enumeration":
-		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
+		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254)) // #nosec G404 -- a made-up name or address for the demo
 		for i := range 32 {
 			statuses = append(statuses, send(fmt.Sprintf("/api/hidden-%d", i), ip, nil, "").Code)
 		}
 	case "signin":
-		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
+		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254)) // #nosec G404 -- a made-up name or address for the demo
 		// A new account name each time, so that one run cannot affect the next.
-		name := fmt.Sprintf("demo-%d", rand.Uint32())
+		name := fmt.Sprintf("demo-%d", rand.Uint32()) // #nosec G404 -- a made-up name or address for the demo
 		for i := range 14 {
 			statuses = append(statuses, send("/api/login", ip, http.Header{"Content-Type": {"application/json"}}, fmt.Sprintf(`{"username":%q,"password":"guess-%d"}`, name, i)).Code)
 		}

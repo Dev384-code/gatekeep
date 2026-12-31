@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>GateKeep: an open-source security gateway for APIs</title>
+<meta name="description" content="GateKeep stands in front of your API, refuses attacks before they arrive and shows you every decision. Free, open source and measured in the open.">
+<meta property="og:title" content="GateKeep">
+<meta property="og:description" content="An open-source security gateway for APIs, measured in the open.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dev384-code.github.io/gatekeep/">
+<meta property="og:image" content="https://dev384-code.github.io/gatekeep/img/overview-night.webp">
+<link rel="icon" href="favicon.svg">
+<script src="theme.js"></script>
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M13.2 7.8L12.1 5.4L16.0 1.3L19.9 5.4L18.8 7.8L23.7 11.4L25.7 9.5L30.7 12.0L28.1 17.0L25.5 16.7L23.6 22.5L25.9 23.8L25.1 29.3L19.6 28.4L19.0 25.7L13.0 25.7L12.4 28.4L6.9 29.3L6.1 23.8L8.4 22.5L6.5 16.7L3.9 17.0L1.3 12.0L6.3 9.5L8.3 11.4zM16 12.6a4.2 4.2 0 100 8.4 4.2 4.2 0 000-8.4z"/></svg>GateKeep</a>
+  <nav aria-label="Main"><a href="#does">What it does</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#install">Install</a></nav>
+  <button class="theme" type="button" role="switch" aria-label="Night mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2.5v2M12 19.5v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.500 14.600A8.800 8.800 0 019.400 3.500a8.800 8.800 0 1011.100 11.100z"/></svg></button>
+</header>
+
+<main id="main">
+  <section class="hero" id="hero">
+    <div class="hero-copy">
+      <h1>Every request meets the wall first.</h1>
+      <p>GateKeep is a free, open-source security gateway. It stands in front of your API, refuses attacks before they arrive, and shows you every decision it makes.</p>
+      <div class="actions"><a class="primary" href="#install">Run it on your computer</a><a class="quiet" href="https://github.com/Dev384-code/gatekeep">View the code</a></div>
+    </div>
+    <p class="legend" aria-hidden="true"><span class="pass">Let through</span><span class="stop">Refused</span></p>
+  </section>
+
+  <section class="band" id="does">
+    <h2>One gate in front of your API</h2>
+    <p class="lede">You keep your application as it is. Traffic goes to GateKeep, and only requests that pass every check go on.</p>
+    <picture class="shot"><img data-shot="overview" src="img/overview-night.webp" width="1440" height="900" alt="The GateKeep dashboard: a 3D fort with requests flying in, the number refused, and traffic charts"></picture>
+    <p class="caption">The real dashboard, showing simulated demo traffic.</p>
+    <dl class="abilities">
+      <div><dt>Refuses attacks</dt><dd>35 built-in rules look for SQL injection, scripts, file path tricks, system commands and more. You can add your own in the dashboard.</dd></div>
+      <div><dt>Sees through disguises</dt><dd>Attackers encode their text to hide it. GateKeep decodes it first, then checks it.</dd></div>
+      <div><dt>Checks who is calling</dt><dd>Protect a route with API keys or signed tokens, and choose what each one may do.</dd></div>
+      <div><dt>Slows down floods</dt><dd>Every address and every caller gets a fair number of requests.</dd></div>
+      <div><dt>Bans repeat attackers</dt><dd>Password guessing, path scanning and repeated attacks earn a ban of 15 minutes, then an hour, then a day.</dd></div>
+      <div><dt>Knows known threats</dt><dd>Paste addresses, tools and paths from a security report. GateKeep watches for them or blocks them.</dd></div>
+      <div><dt>Raises alerts</dt><dd>Attack patterns become one alert, not hundreds. They can go to Slack, Discord or your own webhook.</dd></div>
+      <div><dt>Fits a security team</dt><dd>Send events to Wazuh or Splunk. Viewers, analysts and admins each get their own rights, and changes are logged.</dd></div>
+    </dl>
+  </section>
+
+  <section class="band" id="how">
+    <h2>The path of a request</h2>
+    <p class="lede">The checks run in this order. The first one that fails ends the journey.</p>
+    <div class="actions"><button class="quiet" type="button" data-follow="6">Follow a normal request</button><button class="quiet" type="button" data-follow="5">Follow an attack</button></div>
+    <ol class="journey" id="journey">
+      <li><b>A request arrives</b><p>GateKeep gives it an ID, so you can find it again later.</p></li>
+      <li><b>Is this address allowed?</b><p>Banned and known bad addresses stop here.</p></li>
+      <li><b>Is it asking too often?</b><p>Too many requests, and it has to wait.</p></li>
+      <li><b>Who is calling?</b><p>Protected routes need a valid key or token with the right permission.</p></li>
+      <li><b>Does it look like an attack?</b><p>Its parts are decoded and compared with the rules. Matches add points, and 5 points means refused.</p></li>
+      <li><b>It reaches your API</b><p>The answer goes back through GateKeep, which hides internal error details.</p></li>
+    </ol>
+    <p class="outcome" id="outcome" role="status">Choose a request to follow. This is an illustration, and nothing is sent.</p>
+  </section>
+
+  <section class="band" id="results">
+    <h2>Measured, including what it misses</h2>
+    <p class="lede">We finished the rules first, then collected 6,908 attacks and 12,000 normal requests they had never seen. We gave the same requests to <a href="https://coraza.io">Coraza</a>, a well-known open-source firewall, with its standard rules and no tuning.</p>
+    <div class="numbers">
+      <p><strong>89.2%</strong> of attacks refused<small>Our goal is 95%, so there is work left.</small></p>
+      <p><strong>1.64%</strong> of normal requests refused by mistake<small>Our goal is 1%. A fix made afterwards brought it to 0.47% on the same data, which still needs a fresh test.</small></p>
+    </div>
+    <div class="table"><table>
+      <caption>Share of requests refused, 31 December 2026</caption>
+      <thead><tr><th scope="col">Kind of request</th><th scope="col">Tested</th><th scope="col">GateKeep</th><th scope="col">Coraza, untuned</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">System commands</th><td>3,000</td><td>99.97%</td><td>51.73%</td></tr>
+        <tr><th scope="row">XML entities</th><td>48</td><td>89.58%</td><td>89.58%</td></tr>
+        <tr><th scope="row">Scripts (XSS)</th><td>1,424</td><td>86.38%</td><td>91.57%</td></tr>
+        <tr><th scope="row">SQL injection</th><td>558</td><td>83.51%</td><td>75.45%</td></tr>
+        <tr><th scope="row">File path tricks</th><td>1,878</td><td>75.83%</td><td>95.69%</td></tr>
+        <tr class="sum"><th scope="row">All attacks (higher is better)</th><td>6,908</td><td>89.20%</td><td>74.07%</td></tr>
+        <tr class="sum"><th scope="row">Normal requests (lower is better)</th><td>12,000</td><td>1.64%</td><td>30.16%</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Nearly half of the attacks are system commands, which GateKeep handles best, so the total flatters it. Coraza is meant to be tuned for each site, and would refuse far fewer normal requests after that. <a href="https://github.com/Dev384-code/gatekeep/blob/HEAD/docs/EVALUATION.md">Read the full method and limits</a>.</p>
+  </section>
+
+  <section class="band" id="install">
+    <h2>Run it on your computer</h2>
+    <p class="lede">The demo comes with VulnShop, a small practice shop that is weak on purpose. Everything stays on your computer.</p>
+    <div class="ways">
+      <div>
+        <h3>Windows</h3>
+        <p>You need <a href="https://go.dev/dl/">Go 1.26 or newer</a>, <a href="https://www.python.org/downloads/">Python 3</a> and <a href="https://git-scm.com/downloads">Git</a>.</p>
+<pre tabindex="0"><code>git clone https://github.com/Dev384-code/gatekeep
+cd gatekeep
+powershell -ExecutionPolicy Bypass -File scripts/start-demo.ps1</code></pre>
+        <p>It prints the dashboard address and a password made for you. Open the address, sign in and choose <b>Run attack</b>.</p>
+      </div>
+      <div>
+        <h3>macOS and Linux</h3>
+        <p>It takes a few more steps, because you create the first account yourself. Follow the <a href="https://github.com/Dev384-code/gatekeep#macos-and-linux">guide in the README</a>.</p>
+        <h3>In front of your own API</h3>
+        <p>Tell GateKeep where your API is, and send traffic to port 8443:</p>
+<pre tabindex="0"><code>listen: "127.0.0.1:8443"
+admin_listen: "127.0.0.1:9090"
+routes:
+  - name: my-api
+    path_prefix: /
+    upstream: http://127.0.0.1:3000</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band split">
+    <div><h2>Who it is for</h2><ul>
+      <li><b>Students and learners</b> can attack a safe practice shop and see why each request was refused.</li>
+      <li><b>Developers</b> can put it in front of a hobby or test API and watch what arrives.</li>
+      <li><b>Security teams</b> can study its rules, detections and SIEM files in a lab.</li></ul></div>
+    <div><h2>Before you rely on it</h2><p>GateKeep is a learning and portfolio project. It has had no outside security review, and it misses about one attack in ten. Do not make it the only protection for a real business.</p>
+      <p>It sends nothing home. Your traffic, events and accounts stay on your machine unless you connect another system. This website has no tracking and no cookies. Your browser remembers only the day or night choice.</p></div>
+  </section>
+</main>
+<footer><p>GateKeep is free under the <a href="https://github.com/Dev384-code/gatekeep/blob/HEAD/LICENSE">MIT licence</a>.</p><p><a href="https://github.com/Dev384-code/gatekeep">Code</a> <a href="https://github.com/Dev384-code/gatekeep/security/policy">Report a security problem</a></p></footer>
+</body>
+</html>

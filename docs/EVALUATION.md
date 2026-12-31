@@ -1,8 +1,48 @@
 # Evaluation
 
-## Detection accuracy
+An attack counts as caught, and a normal request as wrongly refused, when the gateway answers anything but 200. Requests are replayed in-process through the whole gateway at the default threshold of 5. The goals are at least 95% caught and at most 1% wrongly refused.
 
-Measured on 2026-12-30 by replaying recorded requests in-process through the whole gateway at the default threshold of 5. An attack counts as caught, and a normal request as wrongly refused, when the response is anything but 200.
+## Latest: unseen data, 2026-12-31
+
+The rules were finished (48d6b20) before this data was collected. Both goals were missed.
+
+| | Requests | GateKeep | Coraza, untuned |
+|---|---|---|---|
+| Command injection caught | 3,000 | 99.97% | 51.73% |
+| XML external entity caught | 48 | 89.58% | 89.58% |
+| Cross-site scripting caught | 1,424 | 86.38% | 91.57% |
+| SQL injection caught | 558 | 83.51% | 75.45% |
+| Path traversal caught | 1,878 | 75.83% | 95.69% |
+| **All attacks caught** | 6,908 | **89.20%** | 74.07% |
+| **Normal requests wrongly refused** | 12,000 from 60 sites | **1.64%** | 30.16% |
+
+Command injection is 43% of the attacks and the type GateKeep handles best, so the total flatters it. Averaged over the five types, GateKeep caught 87.05% and Coraza 80.80%.
+
+Coraza ran the OWASP Core Rule Set at paranoia level 1 without tuning. The rule set is meant to be tuned for each site, which would lower its 30.16%.
+
+| Other settings, same data | Attacks caught | Normal wrongly refused |
+|---|---|---|
+| GateKeep, paranoia level 2 | 89.22% | 2.25% |
+| GateKeep without decoding | 62.32% | |
+| GateKeep, any match refuses instead of 5 points | | 2.99% |
+| GateKeep after accepting repeated content types | | 0.47% |
+| Coraza, paranoia level 2 | 97.79% | 65.97% |
+
+The 0.47% follows a repair made after seeing these mistakes, so it is not an unbiased result. It needs new data.
+
+A hand-written set (`eval/handmade.jsonl`) of difficult cases: 9 of 50 normal requests that resemble attacks were wrongly refused, and 21 of 25 SSRF attempts were caught.
+
+To repeat it:
+
+```sh
+python scripts/fetch_corpus.py fresh
+go run ./cmd/evaluate -set fresh data/corpus/fresh.jsonl
+go run ./cmd/evaluate eval/handmade.jsonl
+```
+
+The baseline is a separate module in `eval/coraza`.
+
+## Earlier: 2026-12-30
 
 | Set | | Rules at 8a89ed6 | Rules at 0b618bb |
 |---|---|---|---|
@@ -35,7 +75,6 @@ The main collection was split in two by a hash of the payload (attacks) or by we
 - Most independent path traversal misses are plain file names such as `/var/log/apache/access_log`, with no traversal in them. Refusing those would need a list of sensitive files. Others are base64 or use `2f` without a percent sign.
 - Some entries in the independent list are not attacks at all, such as comment lines and `<h1>INJECTX</h1>`. They were left in.
 - Normal requests are a sample: 100 of 426 eligible sites and at most 200 requests per file. There are none in the independent set.
-- Coraza with the OWASP Core Rule Set has not been run for comparison.
 - Having now seen the independent misses, any later rule change needs fresh data for an unbiased result.
 
 ### Sources
@@ -66,6 +105,4 @@ A local load test was run on 2026-12-29 with `go run ./cmd/loadtest -duration 4s
 
 These are closed-loop, saturated results, not latency at a fixed request rate, so they do not establish the blueprint's latency target. Skipping rules whose required substrings are absent reduced one benchmark inspection (about 950 bytes of JSON) from 318 to 27 microseconds. The larger rule set of 2026-12-30 takes about 81 microseconds on that benchmark; the load test above predates it.
 
-Blueprint values are targets only: TPR >=95%, FPR <=1%, p99 added latency <=5 ms at 1,000 req/s, throughput >=2,000 req/s, core coverage >=80%.
-
-Still to do: a Coraza/CRS baseline, normalization and scoring ablations, precision/F1 reporting, and fixed-rate load tests.
+Still to do: a measurement at fixed request rates with the laptop on mains power. The goals are at most 5 ms added at p99 with 1,000 requests a second, and at least 2,000 requests a second.

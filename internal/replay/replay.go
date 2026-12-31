@@ -166,7 +166,7 @@ func Run(files []string, sets string, misses io.Writer, judge Judge) (map[string
 			jobs <- job{slices.Clone(s.Bytes()), n}
 		}
 		err = s.Err()
-		f.Close()
+		_ = f.Close() // only read from
 		if err != nil {
 			break
 		}

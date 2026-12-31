@@ -1,19 +1,48 @@
 # Architecture
 
-Current request flow: client -> loopback gateway -> IP ban -> longest matching configured route -> per-IP limit -> authentication -> per-caller limit -> scopes -> bounded body read -> WAF -> sanitized reverse proxy -> private VulnShop. Every request receives a cryptographically random ID; body bytes are preserved. The proxy transport has explicit dial, TLS handshake, header and idle timeouts. Server read/write timeouts are also explicit.
+```mermaid
+flowchart LR
+  C[Client] --> A[Address lists, known threats and bans]
+  A --> R[Route] --> L[Limit per address] --> I[API key or JWT] --> P[Limit per caller and scopes]
+  P --> W[WAF] --> U[Your API]
+  A & L & I & P & W -. decision .-> E[Events]
+  E --> D[Detectors] -. ban .-> A
+  E --> S[(Files or PostgreSQL)]
+  E --> F[Wazuh or Splunk]
+  D --> N[Alerts and webhooks]
+  E --> B[Dashboard and API]
+```
 
-Authentication accepts one API key or JWT and runs before the body is read. API keys are stored as SHA-256 hashes, which is sufficient because generated keys carry 256 random bits. JWT signing keys come from a JWKS cached for 10 minutes; an unknown key ID triggers a refresh at most every 10 seconds. During an identity-provider outage cached keys remain valid for up to one hour, then requests fail closed with 503.
+The gateway is one Go program with two listeners: a public one for traffic and an admin one for the dashboard, API, health checks and metrics.
 
-A path that would match a different route after resolving dot segments and repeated slashes is refused with 400, since the upstream might resolve it past a protected route's checks.
+## A request
 
-The admin listener provides health, metrics, recent events, rules, routes, bans and the dashboard. Accounts come from the configuration with PBKDF2 password hashes. Sessions are server-side, expire after 30 idle minutes or 8 hours, and end when the account changes. Each endpoint has a minimum role, unlisted mutations need an admin, and mutations need a CSRF token. The proxy removes the session cookie from upstream requests, because browsers share cookies between ports.
+Every request gets a random ID. The checks run in the order shown and the first failure answers it. The body is read only after authentication, up to a limit, and is forwarded unchanged. Forwarding and identity headers from the client are replaced.
 
-Events are queued and written to disk in batches; a full queue drops and counts events rather than delaying requests. Audit records are written synchronously. Local configuration binds it to loopback. Compose binds the host port to loopback while the container listener binds internally.
+- **Routing** uses the longest matching prefix. A path that would match another route once `..` or repeated slashes are resolved is refused with 400, because the upstream might resolve it past a protected route's checks.
+- **API keys** are stored as SHA-256 hashes, which is enough because generated keys carry 256 random bits.
+- **JWT** signing keys come from a JWKS cached for 10 minutes. An unknown key ID causes a refresh at most every 10 seconds. If the identity provider is down, cached keys work for up to an hour, and then requests fail closed with 503.
+- **The WAF** decodes values repeatedly, normalizes them and matches them against YAML rule packs. Go's regular expressions run in linear time, so a payload cannot make them hang. Rules are skipped when words they require are absent. SQL and script checks also use a libinjection port. Matches add points, and the route's threshold decides.
+- **Upstream errors** are replaced with a generic answer and the request ID, so stack traces do not leak.
 
-Configuration is decoded with unknown-field rejection. Upstreams accept HTTP/HTTPS only and reject embedded credentials, query strings and fragments. Route limits have a hard ceiling. A file watcher checks once per second and validates a new route snapshot before atomic publication; a failed reload leaves the current snapshot in place. Listener, TLS and data_dir changes require restart.
+## Events and detection
 
-Upstream network failures return generic 502 JSON with a request ID. Upstream 5xx bodies are replaced to suppress stack traces. Logs omit query strings, bodies, credentials and full URLs. This is a starting privacy boundary; full ECS redaction remains pending.
+Events go through a queue and are written in batches. If the queue fills, events are dropped and counted rather than slowing requests. They are stored in rotating JSON-lines files or in PostgreSQL with one partition per day. If PostgreSQL fails, events wait in a local file and are sent later. Totals are saved about once a second.
 
-VulnShop is deliberately unsafe. Compose provides a private internal network and no target port mapping. Redis/PostgreSQL are optional infrastructure definitions, not connected adapters yet. Current readiness checks only upstream health. Production protection is not delivered in this phase.
+Detectors look at recent events per address and per account. They raise alerts, group repeats, and can ban. Audit records are written immediately, not in batches.
 
-Planned additions to the chain: distributed limiter and bans, response filter, PostgreSQL events. Redis failure will use a local limiter. PostgreSQL failures will spill events to disk. These are planned semantics, not current behaviors.
+## Shared state
+
+Limits and bans live in memory, or in Redis so that several gateways share them. If Redis fails, each gateway uses its own memory until Redis returns.
+
+## Admin
+
+Accounts have PBKDF2 password hashes and one of three roles. Sessions live on the server, end after 30 idle minutes or 8 hours, and stop when the account changes. Each endpoint has a minimum role, changes need a CSRF token, and unlisted changes need an admin. The admin port accepts only loopback host names and those in `admin.hosts`. The session cookie is removed from upstream requests, because browsers share cookies between ports.
+
+## Configuration
+
+Unknown fields are rejected. The file is checked once a second, and a new version is validated completely before it replaces the old one, so a mistake leaves the running configuration in place.
+
+## Lab
+
+VulnShop is unsafe on purpose. Its flaws are simulated and it listens on loopback, or on a private network without a published port in Compose.

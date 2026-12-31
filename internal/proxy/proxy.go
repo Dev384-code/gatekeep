@@ -171,7 +171,7 @@ func (g *Gateway) reload(c *config.Config) error {
 			res.Header.Del("X-Powered-By")
 			if res.StatusCode >= 500 {
 				g.metrics.upstream()
-				res.Body.Close()
+				_ = res.Body.Close()
 				body := []byte(`{"error":"upstream failure","request_id":"` + res.Request.Header.Get("X-Request-ID") + `"}`)
 				res.Body = io.NopCloser(bytes.NewReader(body))
 				res.ContentLength = int64(len(body))
@@ -341,7 +341,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, rt.MaxBodyBytes)
 	body, err := io.ReadAll(r.Body)
-	r.Body.Close()
+	_ = r.Body.Close()
 	if err != nil {
 		if _, ok := err.(*http.MaxBytesError); ok {
 			respond(w, 413, id)
@@ -422,7 +422,7 @@ func (g *Gateway) Health() http.Handler {
 				http.Error(w, "upstream unavailable", 503)
 				return
 			}
-			res.Body.Close()
+			_ = res.Body.Close()
 			if res.StatusCode != 200 {
 				http.Error(w, "upstream unavailable", 503)
 				return

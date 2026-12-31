@@ -38,3 +38,5 @@
 - Moved to Go 1.27.5, which fixes seven standard library vulnerabilities.
 - Added alerts, history search, rule editing, known threats (IOCs) and an About page to the dashboard. Its totals now survive restarts.
 - Fixed password guesses faster than the system clock being counted as one.
+- Chose the MIT licence. Added the public website (`site/`), rewrote the README and brought the other documents up to date.
+- Cleared all gosec warnings. One was a real flaw: a failure while closing the alerts file was not reported.

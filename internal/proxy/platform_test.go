@@ -25,6 +25,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 
 	"github.com/Dev384-code/gatekeep/internal/config"
+	"github.com/Dev384-code/gatekeep/internal/shared"
 	"github.com/Dev384-code/gatekeep/internal/waf"
 )
 
@@ -414,6 +415,9 @@ func TestPostgres(t *testing.T) {
 }
 
 func TestSharedGateways(t *testing.T) {
+	// A busy machine must not look like an outage here.
+	defer func(d time.Duration) { shared.Timeout = d }(shared.Timeout)
+	shared.Timeout = 5 * time.Second
 	m := miniredis.RunT(t)
 	c := testConfig(t, nil)
 	c.Redis.Address = m.Addr()

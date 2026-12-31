@@ -105,7 +105,9 @@ func (a *alerts) save(x Alert) {
 	f, err := openAppend(a.path)
 	if err == nil {
 		_, err = f.Write(append(line, '\n'))
-		f.Close()
+		if closed := f.Close(); err == nil {
+			err = closed
+		}
 	}
 	if err != nil {
 		slog.Error("alert not stored", "error", err)
@@ -166,6 +168,6 @@ func (a *alerts) send(x Alert) bool {
 	if err != nil {
 		return false
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	return res.StatusCode < 300
 }

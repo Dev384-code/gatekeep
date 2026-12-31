@@ -6,7 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/http/pprof"
+	"net/http/pprof" // #nosec G108 -- the default mux is never served; profiles need an admin session
 	"os"
 	"slices"
 
