@@ -5,8 +5,10 @@ linters:
     gosec:
       excludes:
         - G304 # Paths come from the operator's own configuration and arguments.
+    misspell:
+      ignore-rules: [signins] # the plural of sign-in, in names
     staticcheck:
-      checks: [all, -ST1000, -ST1005, -ST1013, -ST1003, -ST1020, -ST1021, -ST1022]
+      checks: [all, -ST1000, -ST1005, -ST1013, -ST1003, -ST1020, -ST1021, -ST1022, -QF1001, -QF1002, -QF1008]
   exclusions:
     presets: [std-error-handling]
     rules:
