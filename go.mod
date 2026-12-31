@@ -2,7 +2,7 @@ module github.com/Dev384-code/gatekeep
 
 go 1.26.0
 
-require go.yaml.in/yaml/v3 v3.0.5
+require go.yaml.in/yaml/v3 v3.0.6
 
 require github.com/golang-jwt/jwt/v5 v5.4.0
 
