@@ -64,7 +64,7 @@
   <header class="top">
     <a class="brand" href="#overview"><svg><use href="#mark"/></svg>Bulwark</a>
     <nav aria-label="Main">
-      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a>
+      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#alerts">Alerts</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a>
     </nav>
     <div class="top-end">
       <span class="link-state" id="connection" role="status">Connecting</span>
@@ -83,7 +83,7 @@
           <div class="controls" data-role="analyst">
             <button class="primary" type="button" id="live" aria-pressed="false">Start live traffic</button>
             <label class="sr" for="scenario">Attack scenario</label>
-            <select id="scenario"><option value="mixed">Mixed attacks</option><option value="bruteforce">API key brute force</option><option value="enumeration">Path enumeration</option></select>
+            <select id="scenario"><option value="mixed">Mixed attacks</option><option value="bruteforce">API key brute force</option><option value="signin">Password guessing</option><option value="enumeration">Path enumeration</option></select>
             <button class="quiet" type="button" id="run">Run attack</button>
           </div>
         </div>
@@ -110,26 +110,34 @@
     <section id="events" class="page" hidden>
       <h1>Events</h1><p class="lede">Every decision the gateway made. Select one to see why.</p>
       <div class="filters"><label>Decision<select id="filter-action"></select></label><label>Path or IP address<input id="filter-text" type="search"></label></div>
-      <section class="panel"><div class="scroll"><table><thead></thead><tbody id="all"></tbody></table></div><p class="foot" id="retained"></p></section>
+      <details class="panel history"><summary>Search older events</summary><form id="history" class="filters"><label>From<input id="h-from" type="datetime-local"></label><label>To<input id="h-to" type="datetime-local"></label><label>IP address<input id="h-source"></label><label>Caller<input id="h-user" placeholder="key:ci"></label><label>Rule ID<input id="h-rule" placeholder="SQLI-1001"></label><label>Part of the path<input id="h-q"></label><button class="primary">Search</button><button class="quiet" type="button" id="h-clear" hidden>Back to live</button></form></details>
+      <section class="panel"><div class="scroll"><table><thead></thead><tbody id="all"></tbody></table></div><button class="quiet small" type="button" id="h-more" hidden>Load more</button><p class="foot" id="retained"></p></section>
+    </section>
+
+    <section id="alerts" class="page" hidden>
+      <h1>Alerts</h1><p class="lede">Patterns that a person should look at. Repeats within ten minutes are counted, not listed again.</p>
+      <section class="panel"><div id="alert-list" class="rows"></div></section>
     </section>
 
     <section id="rules" class="page" hidden>
       <h1>Rules</h1><p class="lede">What the firewall looks for. Try a payload to see which rules it trips; nothing is forwarded.</p>
       <div class="split even">
         <section class="panel tester" data-role="analyst"><form id="tester"><label for="payload">Payload</label><textarea id="payload" spellcheck="false" rows="5">' OR 1=1 --</textarea><div class="samples" id="samples"></div><button class="primary">Test payload</button></form><div id="verdict" role="status"></div></section>
-        <section class="panel"><div id="rule-list" class="rows"></div></section>
+        <section class="panel" data-role="admin"><header><div><h2>Add your own rule</h2><p>It is refused unless your two examples behave as you say</p></div></header>
+          <form id="new-rule" class="stack"><label>Rule ID<input id="r-id" pattern="[A-Z]{2,10}-[0-9]{4}" placeholder="CUSTOM-1001" title="Capital letters, a dash and four digits" required></label><label>Name<input id="r-name" maxlength="80" required></label><label>Severity<select id="r-severity"><option value="critical">Critical, blocks by itself</option><option value="error">Error</option><option value="warning">Warning</option><option value="notice">Notice</option></select></label><label>Pattern<input id="r-pattern" spellcheck="false" required></label><label>Must match<input id="r-match" spellcheck="false" required></label><label>Must not match<input id="r-miss" spellcheck="false" required></label><button class="primary">Add rule</button></form></section>
       </div>
+      <section class="panel"><header><div><h2>All rules</h2><p id="rule-count"></p></div></header><div id="rule-list" class="rows"></div></section>
     </section>
 
     <section id="accuracy" class="page" hidden>
       <h1>Accuracy</h1><p class="lede" id="accuracy-lede"></p>
       <dl class="figures three" id="accuracy-figures"></dl>
       <div class="split even">
-        <section class="panel"><header><div><h2>Unseen attacks</h2><p>Held back while the rules were being improved</p></div></header><p class="legend"><span class="swatch"></span>Caught now<span class="was"></span>Caught by the earlier rules</p><div id="accuracy-holdout" class="bars"></div></section>
-        <section class="panel"><header><div><h2>Attacks from another project</h2><p>A separate list, never used to improve the rules</p></div></header><p class="legend"><span class="swatch"></span>Caught now<span class="was"></span>Caught by the earlier rules</p><div id="accuracy-independent" class="bars"></div>
-          <p class="aside">Most path traversal misses here only name a file, such as a server log, without climbing out of a folder.</p></section>
+        <section class="panel"><header><div><h2>Attacks caught, by type</h2><p>Collected after the rules were finished</p></div></header><p class="legend"><span class="swatch"></span>Bulwark<span class="was"></span>Coraza with the OWASP rules, untuned</p><div id="accuracy-attacks" class="bars"></div></section>
+        <section class="panel"><header><div><h2>Normal requests wrongly refused</h2><p>Lower is better</p></div></header><div id="accuracy-normal" class="bars"></div><p class="aside" id="accuracy-aside"></p>
+          <header class="next"><div><h2>Difficult cases</h2><p>Written by hand to be easy to misjudge</p></div></header><div id="accuracy-hard" class="bars"></div></section>
       </div>
-      <section class="panel prose"><h2>How to read this</h2><p>These are results from recorded requests replayed on this computer, not from your live traffic. The attacks are published examples and many are close variations of each other, so new or targeted attacks may be caught less often. The normal requests come from a sample of public websites; your own application may differ.</p></section>
+      <section class="panel prose"><h2>How to read this</h2><p>These are results from recorded requests replayed on this computer, not from your live traffic. The attacks are published examples and many are close variations of each other, so new or targeted attacks may be caught less often. The normal requests come from a sample of public websites; your own application may differ.</p><p>Coraza ran with its default settings. It is meant to be tuned for each site, which would lower its wrong refusals.</p><p id="accuracy-earlier"></p></section>
     </section>
 
     <section id="bans" class="page" hidden>

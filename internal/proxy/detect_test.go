@@ -154,6 +154,13 @@ func TestDemoScenarios(t *testing.T) {
 	if len(g.store.Bans()) != 1 || !g.state.events[0].Simulated {
 		t.Error("enumeration demo not banned or not labeled")
 	}
+	c = testConfig(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(401) })
+	c.Routes[0].Login = &config.Login{Path: c.Routes[0].PathPrefix + "login"}
+	g = testGateway(t, c)
+	s = signIn(t, g, "analyst1")
+	if got := s.do("POST", "/api/v1/demo", `{"kind":"signin"}`); got.Code != 200 || len(g.store.Bans()) != 1 {
+		t.Error("password guessing demo not banned:", got.Code, g.store.Bans())
+	}
 	if got := s.do("POST", "/api/v1/demo", `{"kind":"nope"}`).Code; got != 400 {
 		t.Error(got)
 	}

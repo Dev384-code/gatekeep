@@ -1,0 +1,17 @@
+# For: docker compose --profile storage --profile monitoring up --build
+# with BULWARK_CONFIG=./deploy/bulwark.storage.yaml in .env.
+listen: ":8443"
+admin_listen: ":9090"
+data_dir: /data
+admin:
+  hosts: [gateway]        # the name Prometheus uses
+  # Add a user to open the dashboard; see README.md.
+  users: []
+redis: {address: "redis:6379", password_env: REDIS_PASSWORD}
+postgres: {url_env: BULWARK_POSTGRES_URL, retention_days: 30}
+detection: {mode: alert}  # Docker Desktop hides client addresses; a ban would hit everyone
+routes:
+  - name: vulnshop
+    path_prefix: /api/
+    upstream: http://vulnshop:8000
+    login: {path: /api/login}

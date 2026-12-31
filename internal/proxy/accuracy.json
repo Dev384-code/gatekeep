@@ -1,74 +1,60 @@
 {
-  "measured": "2026-12-30",
-  "sets": {
-    "holdout": {
-      "attacks": {
-        "cmdexe": {
-          "total": 1238,
-          "refused": 1208,
-          "before": 1058
-        },
-        "log4shell": {
-          "total": 102,
-          "refused": 98,
-          "before": 4
-        },
-        "shellshock": {
-          "total": 34,
-          "refused": 32,
-          "before": 20
-        },
-        "sqli": {
-          "total": 458,
-          "refused": 414,
-          "before": 266
-        },
-        "traversal": {
-          "total": 14206,
-          "refused": 13506,
-          "before": 9418
-        },
-        "xss": {
-          "total": 20676,
-          "refused": 20642,
-          "before": 20156
-        },
-        "xxe": {
-          "total": 34,
-          "refused": 34,
-          "before": 24
-        }
+  "measured": "2026-12-31",
+  "fresh": {
+    "attacks": {
+      "cmdexe": {
+        "total": 3000,
+        "refused": 2999,
+        "coraza": 1552
       },
-      "normal": {
-        "total": 10783,
-        "refused": 33,
-        "before": 510,
-        "sites": 54
+      "sqli": {
+        "total": 558,
+        "refused": 466,
+        "coraza": 421
+      },
+      "traversal": {
+        "total": 1878,
+        "refused": 1424,
+        "coraza": 1797
+      },
+      "xss": {
+        "total": 1424,
+        "refused": 1230,
+        "coraza": 1304
+      },
+      "xxe": {
+        "total": 48,
+        "refused": 43,
+        "coraza": 43
       }
     },
+    "normal": {
+      "total": 12000,
+      "refused": 197,
+      "coraza": 3619,
+      "sites": 60
+    }
+  },
+  "undecoded": 4305,
+  "repaired": 57,
+  "handmade": {
+    "normal": {
+      "total": 50,
+      "refused": 9
+    },
+    "ssrf": {
+      "total": 25,
+      "refused": 21
+    }
+  },
+  "earlier": {
+    "holdout": {
+      "total": 36748,
+      "refused": 35934
+    },
     "independent": {
-      "attacks": {
-        "cmdexe": {
-          "total": 478,
-          "refused": 384,
-          "before": 115
-        },
-        "sqli": {
-          "total": 960,
-          "refused": 937,
-          "before": 643
-        },
-        "traversal": {
-          "total": 946,
-          "refused": 335,
-          "before": 290
-        },
-        "xss": {
-          "total": 397,
-          "refused": 385,
-          "before": 349
-        }
-      }
+      "total": 2781,
+      "refused": 2041
     }
   }
 }

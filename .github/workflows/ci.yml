@@ -1,20 +1,58 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: ci-only, POSTGRES_DB: bulwark}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      BULWARK_TEST_REDIS: localhost:6379
+      BULWARK_TEST_POSTGRES: postgres://postgres:ci-only@localhost:5432/bulwark?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: go mod tidy
-      - run: test -z "$(gofmt -l cmd internal)"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: {go-version: "1.27.5"}
+      - run: go mod tidy -diff
+      - run: test -z "$(gofmt -l cmd internal eval)"
       - run: go vet ./...
       - run: go test -race -coverprofile=coverage.out ./...
-      - run: python -m unittest discover -s vulnshop -p 'test_*.py'
-      - run: docker compose --env-file .env.example config --quiet
+      - run: go tool cover -func=coverage.out | tail -1
+      - run: cd eval/coraza && go vet ./...
+      - run: python3 -m unittest discover -s vulnshop -p 'test_*.py'
+      - run: go build -o bin/bulwark ./cmd/bulwark && go build -o bin/devissuer ./cmd/devissuer && python3 scripts/smoke.py
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: {go-version: "1.27.5"}
+      - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
+        with: {version: v2.16.0}
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 git /repo --redact
+      - run: docker run --rm -v "$PWD:/src:ro" semgrep/semgrep semgrep scan --config p/golang --config p/javascript --metrics off --error /src/cmd /src/internal
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - run: cp .env.example .env && docker compose --profile storage --profile monitoring config --quiet
       - run: docker build -t bulwark:ci .
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {image-ref: "bulwark:ci", exit-code: "1", severity: "HIGH,CRITICAL", ignore-unfixed: true}

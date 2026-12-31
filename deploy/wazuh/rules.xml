@@ -1,0 +1,59 @@
+<!-- Copy to /var/ossec/etc/rules/bulwark.xml. IDs from 100000 are free for local use. -->
+<group name="bulwark,web,">
+  <rule id="100500" level="0">
+    <decoded_as>bulwark</decoded_as>
+    <description>Bulwark event</description>
+  </rule>
+  <rule id="100501" level="6">
+    <if_sid>100500</if_sid>
+    <field name="event.action">^waf_block$</field>
+    <description>Bulwark blocked $(rule.name) from $(source.ip)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,</group>
+  </rule>
+  <rule id="100502" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100501</if_matched_sid>
+    <same_field>source.ip</same_field>
+    <description>Repeated attacks blocked by Bulwark from $(source.ip)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,</group>
+  </rule>
+  <rule id="100503" level="4">
+    <if_sid>100500</if_sid>
+    <field name="event.action">^auth_deny$</field>
+    <description>Bulwark refused credentials from $(source.ip)</description>
+    <group>authentication_failed,</group>
+  </rule>
+  <rule id="100510" level="7">
+    <if_sid>100500</if_sid>
+    <field name="event.kind">^alert$</field>
+    <description>Bulwark alert: $(message)</description>
+  </rule>
+  <rule id="100511" level="10">
+    <if_sid>100510</if_sid>
+    <field name="event.action">^brute_force$|^password_spraying$|^distributed_brute_force$|^auth_failures$</field>
+    <description>Bulwark: password attack, $(message)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+  <rule id="100512" level="12">
+    <if_sid>100510</if_sid>
+    <field name="event.action">^credential_stuffing$</field>
+    <description>Bulwark: credential stuffing, $(message)</description>
+    <mitre><id>T1110.004</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+  <rule id="100513" level="8">
+    <if_sid>100510</if_sid>
+    <field name="event.action">^path_enumeration$|^scanner$</field>
+    <description>Bulwark: scanning, $(message)</description>
+    <mitre><id>T1595</id></mitre>
+    <group>recon,</group>
+  </rule>
+  <!-- Demonstration traffic from the dashboard. -->
+  <rule id="100599" level="0">
+    <if_sid>100501,100503,100510,100511,100512,100513</if_sid>
+    <field name="bulwark.simulated">^true$</field>
+    <description>Bulwark demonstration traffic</description>
+  </rule>
+</group>

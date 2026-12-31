@@ -78,6 +78,13 @@ main{padding-bottom:64px}.page:not(#overview){padding:44px var(--edge) 0}#overvi
 .bar.rate svg{height:14px}.bar.rate .fill{fill:var(--pass)}.bar .then{fill:var(--ink)}.bar.rate span+span{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}.bar.rate b{margin-right:4px;color:var(--ink);font-size:15px}.was{width:2px;height:14px;margin-left:14px;background:var(--ink)}
 .figures.three{grid-template-columns:repeat(3,auto);padding-top:8px}.figures dd.detail{font-size:14px;font-weight:400;font-stretch:100%;letter-spacing:0;color:var(--muted)}.aside{margin-top:18px;font-size:14px;color:var(--muted)}.prose p{max-width:75ch;margin-top:8px}
 
+/* Alerts, rule editing and history */
+.severity{padding:2px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-weight:620}.severity.high,.severity.critical{border-color:var(--stop)}.severity.critical{background:var(--stop);color:#fff}
+.stack{display:grid;gap:12px}.stack label{display:grid;gap:5px;font-size:14px;font-weight:600}.stack .primary{justify-self:start}
+.row.off b{color:var(--muted);text-decoration:line-through}.split.even+.panel{margin-top:20px}
+.history{margin-bottom:20px;padding:16px 24px}.history summary{font-weight:620}.history form{margin:16px 0 4px}.history .filters input{min-width:180px}#h-more{margin-top:16px}
+.bars+.next,.aside+.next{margin-top:30px}
+
 /* Tables and rows */
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:15px}th{padding:0 16px 10px 0;text-align:left;font-size:14px;font-weight:580;color:var(--muted);white-space:nowrap}td{padding:12px 16px 12px 0;border-top:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr[tabindex]{cursor:pointer}tbody tr[tabindex]:hover{background:var(--raised)}td.path{max-width:340px;overflow:hidden;text-overflow:ellipsis;font-weight:600}td.path span{margin-right:9px;color:var(--muted);font-weight:500}td.why{max-width:280px;overflow:hidden;text-overflow:ellipsis}.decision{display:inline-flex;gap:10px;align-items:center}

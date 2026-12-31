@@ -184,8 +184,17 @@ func (j jwk) parse() (signingKey, bool) {
 		}
 		return signingKey{"RS256", &rsa.PublicKey{N: n, E: int(e.Int64())}}, true
 	case j.Kty == "EC" && j.Crv == "P-256" && (j.Alg == "" || j.Alg == "ES256"):
-		k := &ecdsa.PublicKey{Curve: elliptic.P256(), X: number(j.X), Y: number(j.Y)}
-		if _, err := k.ECDH(); err != nil { // Also verifies the point is on the curve.
+		x, y := number(j.X), number(j.Y)
+		if x.BitLen() > 256 || y.BitLen() > 256 {
+			return signingKey{}, false
+		}
+		point := make([]byte, 65)
+		point[0] = 4 // uncompressed
+		x.FillBytes(point[1:33])
+		y.FillBytes(point[33:])
+		// Also verifies that the point is on the curve.
+		k, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+		if err != nil {
 			return signingKey{}, false
 		}
 		return signingKey{"ES256", k}, true

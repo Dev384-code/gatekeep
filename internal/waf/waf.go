@@ -110,6 +110,20 @@ func walkJSON(body []byte) ([]field, error) {
 	return fields, nil
 }
 
+// once reduces "a/b, a/b" to "a/b". Browsers send that when a script sets the
+// type twice. Differing types stay as they are, and so are refused.
+func once(contentType string) string {
+	first, rest, repeated := strings.Cut(contentType, ",")
+	for repeated {
+		var next string
+		next, rest, repeated = strings.Cut(rest, ",")
+		if !strings.EqualFold(strings.TrimSpace(next), strings.TrimSpace(first)) {
+			return contentType
+		}
+	}
+	return first
+}
+
 func walkMultipart(body []byte, boundary string) ([]field, error) {
 	var fields []field
 	m := multipart.NewReader(bytes.NewReader(body), boundary)
@@ -162,7 +176,7 @@ func (e *Engine) Inspect(r *http.Request, body []byte, o Options) (Result, error
 		var ct string
 		var params map[string]string
 		if len(types) == 1 {
-			if ct, params, err = mime.ParseMediaType(types[0]); err != nil {
+			if ct, params, err = mime.ParseMediaType(once(types[0])); err != nil {
 				return Result{}, errors.New("invalid content type")
 			}
 		}

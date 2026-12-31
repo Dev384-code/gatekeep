@@ -1,0 +1,13 @@
+version: "2"
+linters:
+  enable: [bodyclose, gosec, misspell, unconvert]
+  settings:
+    gosec:
+      excludes:
+        - G304 # Paths come from the operator's own configuration and arguments.
+    staticcheck:
+      checks: [all, -ST1000, -ST1005, -ST1013, -ST1003, -ST1020, -ST1021, -ST1022]
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      - {path: _test\.go, linters: [gosec, errcheck, bodyclose]}

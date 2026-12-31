@@ -233,8 +233,10 @@ func (s *Store) Bans() []Ban {
 		out = out[:0]
 		scan := s.client.Scan(ctx, 0, prefix+"ban:*", 500).Iterator()
 		var keys []string
-		for scan.Next(ctx) && len(keys) < maxBans {
-			keys = append(keys, scan.Val())
+		for key := range scan.Vals(ctx) {
+			if keys = append(keys, key); len(keys) == maxBans {
+				break
+			}
 		}
 		if err := scan.Err(); err != nil || len(keys) == 0 {
 			return err

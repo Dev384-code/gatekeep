@@ -30,7 +30,8 @@ class EndpointTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             response = error
         with response:
-            return response.status, json.loads(response.read())
+            body = response.read()
+            return response.status, json.loads(body) if response.headers["Content-Type"] == "application/json" else body.decode()
 
     def test_endpoints(self):
         self.assertEqual(self.call("/api/login", {"username": "demo", "password": "demo"})[0], 200)
@@ -39,6 +40,16 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(self.call("/api/reviews", {"review": "<b>x</b>"})[0], 201)
         self.assertIn("<b>x</b>", self.call("/api/reviews")[1]["reviews"])
         self.assertEqual(self.call("/api/orders")[0], 200)
+
+    def test_lab_flaws_are_reproducible(self):
+        self.assertEqual(self.call("/api/orders/2")[1]["owner"], "alice")
+        self.assertEqual(self.call("/api/orders/9")[0], 404)
+        self.assertEqual(self.call("/api/orders/x")[0], 404)
+        self.assertIn("alice", self.call("/api/admin/users")[1]["users"])
+        self.assertEqual(self.call("/api/login", {"username": "nobody", "password": "x"})[1]["error"], "no such user")
+        self.assertEqual(self.call("/api/login", {"username": "alice", "password": "x"})[1]["error"], "wrong password")
+        self.call("/api/reviews", {"review": "<script>1</script>"})
+        self.assertIn("<script>1</script>", self.call("/api/reviews/page")[1])
 
     def test_files_are_simulated(self):
         self.assertIn("simulated", self.call("/api/files?name=../../etc/passwd")[1]["content"])

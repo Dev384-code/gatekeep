@@ -6,9 +6,10 @@ const rank = { viewer: 1, analyst: 2, admin: 3 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DECISIONS = {
   allow: 'Let through', waf_detect: 'Detected, let through', waf_block: 'Blocked by rules', ban_block: 'Banned address', rate_limit: 'Rate limited',
-  auth_deny: 'Not authenticated', scope_deny: 'Missing scope', auth_unavailable: 'Sign-in keys unavailable', inspection_error: 'Unreadable request', path_ambiguous: 'Ambiguous path',
+  auth_deny: 'Not authenticated', scope_deny: 'Missing scope', auth_unavailable: 'Sign-in keys unavailable', inspection_error: 'Unreadable request', path_ambiguous: 'Ambiguous path', deny_list: 'On the deny list',
 };
 const passed = e => e.action === 'allow' || e.action === 'waf_detect';
+let past = null; // search results shown in place of live events
 let me = null, events = [], stats = {}, stream = null, liveTimer = null, newest = null, refreshing = false;
 
 // Small helpers. Server data is only ever inserted as text.
@@ -32,9 +33,11 @@ function notice(text) {
   noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 8000);
 }
 $('notice').lastElementChild.onclick = () => { $('notice').hidden = true; };
-async function api(path, body) {
-  const response = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bulwark-Local': '1', 'X-CSRF-Token': me?.csrf || '' }, body: JSON.stringify(body) });
+async function api(path, body, method = 'POST') {
+  const response = await fetch('/api/v1/' + path, body === undefined ? {} : { method, headers: { 'Content-Type': 'application/json', 'X-Bulwark-Local': '1', 'X-CSRF-Token': me?.csrf || '' }, body: JSON.stringify(body) });
   if (response.status === 401 && me) leave('Your session ended. Sign in again.');
+  const detail = response.ok ? '' : (await response.json().catch(() => ({}))).detail;
+  if (detail) throw Object.assign(Error(detail[0].toUpperCase() + detail.slice(1) + '.'), { status: response.status });
   if (!response.ok) throw Object.assign(Error(response.status === 403 ? 'Your role does not allow this.' : response.status === 400 ? 'The gateway did not accept that value.' : `The gateway answered with an error (${response.status}).`), { status: response.status });
   return response.json();
 }
@@ -117,6 +120,7 @@ $('signup').onsubmit = async event => {
   } finally { button.disabled = false; }
 };
 function leave(message = '') {
+  past = null;
   me = null;
   stopLive();
   stream?.close();
@@ -141,7 +145,6 @@ function enter(session) {
   placeFort();
   route();
   refresh();
-  loadRules().catch(e => notice(e.message));
   if (me.role === 'admin') loadPeople().catch(() => {});
   stream = new EventSource('/api/v1/events/stream');
   stream.onmessage = refresh;
@@ -150,7 +153,7 @@ function enter(session) {
 $('signout').onclick = async () => { try { await api('logout', {}); } catch { /* leaving anyway */ } if (me) leave('You are signed out.'); };
 
 // Pages
-const loaders = { accuracy: loadAccuracy, bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
+const loaders = { alerts: loadAlerts, rules: loadRules, accuracy: loadAccuracy, bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
 function route() {
   if (!me) return;
   const link = [...all('.top nav a')].find(a => a.hash === location.hash && !a.hidden), page = link ? link.hash.slice(1) : 'overview';
@@ -184,6 +187,7 @@ async function refresh() {
   } catch { if (me) connection('off', 'Offline'); } finally { refreshing = false; }
 }
 setInterval(refresh, 10000);
+setInterval(() => { if (me && !$('alerts').hidden) loadAlerts().catch(() => {}); }, 5000);
 setInterval(() => { if (me?.role === 'admin') loadPeople().catch(() => {}); }, 10000);
 
 const mark = e => el('span', { className: 'key ' + (passed(e) ? 'pass' : 'stop') });
@@ -195,7 +199,7 @@ const why = e => e.matches?.map(m => m.name).join(', ') || (e.principal ? 'Calle
 function eventRows(body, list) {
   body.replaceChildren(...list.map(e => {
     const open = () => showEvent(e), row = el('tr', { tabIndex: 0, onclick: open, onkeydown: k => { if (k.key === 'Enter') open(); } },
-      el('td', { textContent: new Date(e.time).toLocaleTimeString([], { hour12: false }) }),
+      el('td', { textContent: past ? new Date(e.time).toLocaleString([], { hour12: false }) : new Date(e.time).toLocaleTimeString([], { hour12: false }) }),
       el('td', { className: 'path' }, el('span', { textContent: e.method }), e.path),
       el('td', { textContent: e.source + (e.simulated ? ' (simulated)' : '') }),
       el('td', {}, el('span', { className: 'decision' }, mark(e), DECISIONS[e.action] || e.action)),
@@ -230,7 +234,7 @@ function render() {
     bars('top-sources', tally(events.filter(e => !passed(e)), e => e.source), 'Nobody has been refused.');
     eventRows($('recent'), events.slice(-7).reverse());
   }
-  if (!$('events').hidden) {
+  if (!$('events').hidden && !past) {
     const action = $('filter-action').value, text = $('filter-text').value.trim();
     // Keep keyboard focus in place: only redraw when the reader is elsewhere.
     if (!$('all').contains(document.activeElement)) eventRows($('all'), events.filter(e => (!action || e.action === action) && (e.path + ' ' + e.source).includes(text)).reverse());
@@ -238,7 +242,30 @@ function render() {
   }
 }
 $('filter-action').append(el('option', { value: '', textContent: 'All decisions' }), ...Object.entries(DECISIONS).map(([value, textContent]) => el('option', { value, textContent })));
-$('filter-action').onchange = $('filter-text').oninput = render;
+$('filter-action').onchange = () => { if (past) search().catch(e => notice(e.message)); else render(); };
+$('filter-text').oninput = render;
+
+// Older events, a page at a time.
+async function search(more = false) {
+  const p = new URLSearchParams({ limit: 50 });
+  for (const k of ['source', 'user', 'rule', 'q']) if ($('h-' + k).value.trim()) p.set(k, $('h-' + k).value.trim());
+  for (const k of ['from', 'to']) if ($('h-' + k).value) p.set(k, new Date($('h-' + k).value).toISOString());
+  if ($('filter-action').value) p.set('action', $('filter-action').value);
+  if (more) p.set('cursor', past.next);
+  const page = await api('events/search?' + p);
+  past = { list: more ? past.list.concat(page.events) : page.events, next: page.next };
+  showPast();
+}
+function showPast() {
+  eventRows($('all'), past?.list || []);
+  $('h-more').hidden = !past?.next;
+  $('h-clear').hidden = !past;
+  $('filter-text').disabled = !!past;
+  if (past) $('retained').textContent = `${past.list.length} found${past.next ? ' so far' : ''}, newest first.`; else render();
+}
+$('history').onsubmit = attempt(() => search());
+$('h-more').onclick = attempt(() => search(true));
+$('h-clear').onclick = () => { past = null; $('history').reset(); $('h-clear').blur(); showPast(); };
 
 function bars(id, rows, empty) {
   const max = rows[0]?.[1] || 1;
@@ -309,10 +336,28 @@ $('run').onclick = attempt(async () => {
 });
 
 // Rules
+const LEVELS = { 1: '', 2: 'Only at stricter level 2. ', 3: 'Only at strictest level 3. ' };
 async function loadRules() {
-  const rules = await api('rules');
-  $('rule-list').replaceChildren(...rules.map(r => el('div', { className: 'row' }, el('div', {}, el('b', { textContent: r.name }), el('p', { textContent: `${r.category}, adds ${r.score} to the score` })), el('span', { className: 'tag', textContent: r.id }))));
+  const rules = await api('rules'), admin = me.role === 'admin';
+  const change = (path, body, method, message) => attempt(async () => { await api(path, body, method); notice(message); await loadRules(); });
+  $('rule-count').textContent = `${rules.length} rules, ${rules.filter(r => r.enabled).length} on. Changes apply at once and are kept.`;
+  $('rule-list').replaceChildren(...rules.map(r => {
+    const row = el('div', { className: 'row' + (r.enabled ? '' : ' off') }, el('div', {}, el('b', { textContent: r.name }), el('p', { textContent: `${r.category}, adds ${r.score} to the score. ${LEVELS[r.paranoia] || ''}${r.custom ? 'Added by you.' : ''}` })), el('span', { className: 'tag', textContent: r.enabled ? r.id : `${r.id}, off` }));
+    if (admin) {
+      const path = 'rules/' + r.id, acts = el('div', { className: 'acts' }, el('button', { className: 'quiet small', textContent: r.enabled ? 'Turn off' : 'Turn on', ariaLabel: `Turn ${r.enabled ? 'off' : 'on'} ${r.name}`, onclick: change(path, { enabled: !r.enabled }, 'PUT', `${r.name} is ${r.enabled ? 'off' : 'on'}.`) }));
+      if (r.custom) acts.append(el('button', { className: 'quiet small', textContent: 'Delete', ariaLabel: 'Delete ' + r.name, onclick: () => { if (confirm(`Delete ${r.name}?`)) change(path, {}, 'DELETE', `${r.name} is deleted.`)(); } }));
+      row.append(acts);
+    }
+    return row;
+  }));
 }
+$('new-rule').onsubmit = attempt(async event => {
+  const v = id => $('r-' + id).value, id = v('id');
+  await api('rules', { id, name: v('name'), category: 'Custom', severity: v('severity'), paranoia: 1, operator: 'regex', pattern: v('pattern'), tests: { match: [v('match')], no_match: [v('miss')] } });
+  event.target.reset();
+  notice(`${id} is active.`);
+  await loadRules();
+});
 for (const [name, value] of [['Ordinary search', 'hoodie'], ['SQL injection', "' OR 1=1 --"], ['Script', '<script>alert(1)</script>'], ['Path traversal', '../../etc/passwd'], ['Internal address', 'http://169.254.169.254/latest/meta-data/']]) $('samples').append(el('button', { type: 'button', className: 'quiet small', textContent: name, onclick: () => { $('payload').value = value; } }));
 $('tester').onsubmit = attempt(async () => {
   const r = await api('rules/test', { payload: $('payload').value });
@@ -320,24 +365,39 @@ $('tester').onsubmit = attempt(async () => {
 });
 
 // Accuracy
-const ATTACKS = { cmdexe: 'Command injection', log4shell: 'Log4Shell', shellshock: 'Shellshock', sqli: 'SQL injection', traversal: 'Path traversal', xss: 'Cross-site scripting', xxe: 'XML external entity' };
+const ATTACKS = { cmdexe: 'Command injection', sqli: 'SQL injection', traversal: 'Path traversal', xss: 'Cross-site scripting', xxe: 'XML external entity' };
 async function loadAccuracy() {
-  const { measured, sets } = await api('accuracy'), { holdout, independent } = sets;
-  const percent = (n, total, digits = 1) => (n / total * 100).toFixed(digits) + '%';
-  const caught = (set, key = 'refused') => { const kinds = Object.values(set.attacks); return percent(kinds.reduce((n, a) => n + a[key], 0), kinds.reduce((n, a) => n + a.total, 0)); };
-  const count = set => Object.values(set.attacks).reduce((n, a) => n + a.total, 0).toLocaleString();
-  $('accuracy-lede').textContent = `How well the rules tell attacks from normal requests. Measured ${new Date(measured + 'T00:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}.`;
-  const normal = holdout.normal;
+  const { measured, fresh, undecoded, repaired, handmade, earlier } = await api('accuracy');
+  const percent = (n, total, digits = 1) => (n / total * 100).toFixed(digits) + '%', number = n => n.toLocaleString();
+  const { attacks, normal } = fresh, sum = key => Object.values(attacks).reduce((n, a) => n + a[key], 0), total = sum('total');
+  $('accuracy-lede').textContent = `How well the rules tell attacks from normal requests. Measured ${new Date(measured + 'T00:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })} on requests the rules had never seen. The goals were at least 95% caught and at most 1% wrongly refused.`;
   $('accuracy-figures').replaceChildren(...[
-    ['Unseen attacks caught', caught(holdout), `of ${count(holdout)}, was ${caught(holdout, 'before')}`],
-    ['Normal requests wrongly refused', percent(normal.refused, normal.total, 2), `${normal.refused} of ${normal.total.toLocaleString()}, was ${percent(normal.before, normal.total, 2)}`],
-    ['Caught from another project', caught(independent), `of ${count(independent)}, was ${caught(independent, 'before')}`],
+    ['Attacks caught', percent(sum('refused'), total), `${number(sum('refused'))} of ${number(total)}. Coraza: ${percent(sum('coraza'), total)}`],
+    ['Normal requests wrongly refused', percent(normal.refused, normal.total, 2), `${number(normal.refused)} of ${number(normal.total)}. Coraza: ${percent(normal.coraza, normal.total)}`],
+    ['Caught without decoding first', percent(undecoded, total), 'Shows what undoing disguises adds'],
   ].map(([label, value, detail]) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: value }), el('dd', { className: 'detail', textContent: detail }))));
-  for (const [name, set] of Object.entries(sets)) {
-    $('accuracy-' + name).replaceChildren(...Object.entries(set.attacks).sort((a, b) => b[1].total - a[1].total).map(([kind, a]) => el('div', { className: 'bar rate', title: `Earlier rules: ${percent(a.before, a.total)}` },
-      el('span', { textContent: ATTACKS[kind] || kind }), el('span', {}, el('b', { textContent: percent(a.refused, a.total) }), ` ${a.refused.toLocaleString()} of ${a.total.toLocaleString()}`),
-      svg('svg', { role: 'img', 'aria-label': `Earlier rules caught ${percent(a.before, a.total)}` }, svg('rect', { class: 'track', y: 4, width: '100%', height: 6, rx: 3 }), svg('rect', { class: 'fill', y: 4, width: percent(a.refused, a.total), height: 6, rx: 3 }), svg('rect', { class: 'then', x: percent(a.before, a.total), width: 2, height: 14 })))));
-  }
+  const rate = (label, n, of, then) => {
+    const bar = el('div', { className: 'bar rate' }, el('span', { textContent: label }), el('span', {}, el('b', { textContent: percent(n, of, n / of < .1 ? 2 : 1) }), ` ${number(n)} of ${number(of)}`));
+    const chart = svg('svg', then === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `Coraza caught ${percent(then, of)}` }, svg('rect', { class: 'track', y: 4, width: '100%', height: 6, rx: 3 }), svg('rect', { class: 'fill', y: 4, width: percent(n, of), height: 6, rx: 3 }));
+    if (then !== undefined) { bar.title = `Coraza: ${percent(then, of)}`; chart.append(svg('rect', { class: 'then', x: percent(then, of), width: 2, height: 14 })); }
+    bar.append(chart);
+    return bar;
+  };
+  $('accuracy-attacks').replaceChildren(...Object.entries(attacks).sort((a, b) => b[1].total - a[1].total).map(([kind, a]) => rate(ATTACKS[kind] || kind, a.refused, a.total, a.coraza)));
+  $('accuracy-normal').replaceChildren(rate('Bulwark', normal.refused, normal.total), rate('Coraza with the OWASP rules, untuned', normal.coraza, normal.total));
+  $('accuracy-aside').textContent = `${number(normal.refused - repaired)} of Bulwark's came from one fault, since repaired: a site that states its content type twice. With the repair the same requests give ${percent(repaired, normal.total, 2)}, but that needs new data to confirm.`;
+  $('accuracy-hard').replaceChildren(rate('Innocent text wrongly refused', handmade.normal.refused, handmade.normal.total), rate('Internal address attacks caught', handmade.ssrf.refused, handmade.ssrf.total));
+  $('accuracy-earlier').textContent = `An earlier version of the rules caught ${percent(earlier.holdout.refused, earlier.holdout.total)} of attacks held back from the collection it was improved on, and ${percent(earlier.independent.refused, earlier.independent.total)} from another project's list.`;
+}
+
+// Alerts
+async function loadAlerts() {
+  const levels = { critical: 'Critical', high: 'High', medium: 'Medium' }, time = t => new Date(t).toLocaleString([], { hour12: false });
+  const list = await api('alerts');
+  $('alert-list').replaceChildren(...list.map(a => el('div', { className: 'row' }, el('div', {}, el('b', { textContent: a.message[0].toUpperCase() + a.message.slice(1) }),
+    el('p', { textContent: [a.source === 'all' ? 'Many addresses' : `From ${a.source}`, a.route && `route ${a.route}`, a.mitre && `MITRE ${a.mitre}`, a.simulated && 'simulated', a.count > 1 && `seen ${a.count} times, last ${time(a.last)}`].filter(Boolean).join(', ') })),
+    el('span', { className: 'severity ' + a.severity, textContent: levels[a.severity] || a.severity }), el('span', { className: 'tag', textContent: time(a.time) }))));
+  if (!list.length) $('alert-list').append(el('p', { className: 'none', textContent: 'No alerts yet. Run an attack on the overview to see one.' }));
 }
 
 // Bans, routes, people and audit
@@ -383,8 +443,8 @@ async function loadPeople() {
   }));
 }
 async function loadAudit() {
-  const names = { login: 'signed in', login_failed: 'failed to sign in', signup: 'asked for access', ban: 'banned', unban: 'lifted the ban on', route_policy: 'changed the policy of', user_approve: 'approved', user_role: 'changed the role of', user_remove: 'removed' };
-  const plain = v => v && Object.entries(v).filter(([k]) => k !== 'ip').map(([k, x]) => `${k} ${k === 'until' ? new Date(x).toLocaleTimeString([], { hour12: false }) : x}`).join(', ');
+  const names = { login: 'signed in', login_failed: 'failed to sign in', signup: 'asked for access', ban: 'banned', unban: 'lifted the ban on', route_policy: 'changed the policy of', user_approve: 'approved', user_role: 'changed the role of', user_remove: 'removed', rule_create: 'added the rule', rule_update: 'changed the rule', rule_delete: 'deleted the rule', config_reload: 'reloaded the' };
+  const plain = v => v && Object.entries(v).filter(([k]) => k !== 'ip').map(([k, x]) => `${k} ${k === 'until' ? new Date(x).toLocaleTimeString([], { hour12: false }) : typeof x === 'object' ? 'edited' : x}`).join(', ');
   const list = await api('audit');
   $('audit-list').replaceChildren(...list.reverse().map(a => {
     const who = a.actor === 'system:detector' ? 'Bulwark' : a.actor === 'unknown' ? 'Someone' : a.actor, what = names[a.action] || a.action;

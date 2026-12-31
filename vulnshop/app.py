@@ -19,6 +19,8 @@ def products(search):
 # exposing the real disk. Commands and fetches below are simulated likewise.
 FILES = {"public/readme.txt": "Welcome to VulnShop", "secret/flag.txt": "FLAG{traversal}", "../../etc/passwd": "root:x:0:0:simulated"}
 REVIEWS = deque(["Great hoodie!"], maxlen=100)
+USERS = {"demo": "demo", "alice": "sunshine"}  # Intentionally weak; fictional people.
+ORDERS = {1: {"id": 1, "owner": "demo", "item": "Bulwark hoodie"}, 2: {"id": 2, "owner": "alice", "item": "Security notebook"}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -35,8 +37,13 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             self.reply(400, {"error": "JSON object required"})
         elif path == "/api/login":
-            ok = data.get("username") == "demo" and data.get("password") == "demo"  # Intentionally weak.
-            self.reply(200 if ok else 401, {"ok": ok})
+            known = USERS.get(str(data.get("username")))
+            if known is None:
+                self.reply(401, {"ok": False, "error": "no such user"})  # Intentionally reveals which names exist.
+            elif known != data.get("password"):
+                self.reply(401, {"ok": False, "error": "wrong password"})
+            else:
+                self.reply(200, {"ok": True})
         elif path == "/api/reviews":
             REVIEWS.append(str(data.get("review", "")))  # Intentionally stored without sanitizing.
             self.reply(201, {"ok": True})
@@ -56,6 +63,16 @@ class Handler(BaseHTTPRequestHandler):
                 status, result = 400, {"error": "invalid search"}
         elif parsed.path == "/api/orders":
             result = {"orders": [{"id": 1, "item": "Bulwark hoodie"}], "caller": self.headers.get("X-Auth-Principal")}
+        elif parsed.path.startswith("/api/orders/"):
+            # Intentionally shows any order to anyone (broken object-level authorization).
+            order = ORDERS.get(int(parsed.path[12:])) if parsed.path[12:].isdecimal() else None
+            status, result = (200, order) if order else (404, {"error": "no such order"})
+        elif parsed.path == "/api/admin/users":
+            result = {"users": sorted(USERS)}  # Intentionally has no role check.
+        elif parsed.path == "/api/reviews/page":
+            # Intentionally unescaped: stored cross-site scripting.
+            self.reply(200, "<!doctype html><title>Reviews</title><ul>" + "".join(f"<li>{r}</li>" for r in REVIEWS) + "</ul>")
+            return
         elif parsed.path == "/api/reviews":
             result = {"reviews": list(REVIEWS)}
         elif parsed.path == "/api/files":
@@ -70,9 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, result)
 
     def reply(self, status, result):
-        body = json.dumps(result).encode()
+        page = isinstance(result, str)
+        body = (result if page else json.dumps(result)).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "text/html; charset=utf-8" if page else "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

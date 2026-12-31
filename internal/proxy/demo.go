@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 )
 
 type simulatedKey struct{}
@@ -27,8 +28,12 @@ func (g *Gateway) demo(w http.ResponseWriter, r *http.Request) {
 		respond(w, 400, "")
 		return
 	}
-	send := func(target, ip string, header http.Header) *httptest.ResponseRecorder {
-		req := httptest.NewRequest("GET", target, nil).WithContext(context.WithValue(r.Context(), simulatedKey{}, true))
+	send := func(target, ip string, header http.Header, body string) *httptest.ResponseRecorder {
+		method := "GET"
+		if body != "" {
+			method = "POST"
+		}
+		req := httptest.NewRequest(method, target, strings.NewReader(body)).WithContext(context.WithValue(r.Context(), simulatedKey{}, true))
 		req.RemoteAddr = ip + ":1"
 		for k, v := range header {
 			req.Header[k] = v
@@ -43,12 +48,19 @@ func (g *Gateway) demo(w http.ResponseWriter, r *http.Request) {
 	case "bruteforce":
 		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
 		for i := range 12 {
-			statuses = append(statuses, send("/api/orders", ip, http.Header{"X-Api-Key": {fmt.Sprintf("guess-%d", i)}}).Code)
+			statuses = append(statuses, send("/api/orders", ip, http.Header{"X-Api-Key": {fmt.Sprintf("guess-%d", i)}}, "").Code)
 		}
 	case "enumeration":
 		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
 		for i := range 32 {
-			statuses = append(statuses, send(fmt.Sprintf("/api/hidden-%d", i), ip, nil).Code)
+			statuses = append(statuses, send(fmt.Sprintf("/api/hidden-%d", i), ip, nil, "").Code)
+		}
+	case "signin":
+		ip = fmt.Sprintf("203.0.113.%d", 1+rand.IntN(254))
+		// A new account name each time, so that one run cannot affect the next.
+		name := fmt.Sprintf("demo-%d", rand.Uint32())
+		for i := range 14 {
+			statuses = append(statuses, send("/api/login", ip, http.Header{"Content-Type": {"application/json"}}, fmt.Sprintf(`{"username":%q,"password":"guess-%d"}`, name, i)).Code)
 		}
 	default:
 		p, ok := demoPayloads[input.Kind]
@@ -56,7 +68,7 @@ func (g *Gateway) demo(w http.ResponseWriter, r *http.Request) {
 			respond(w, 400, "")
 			return
 		}
-		rec := send("/api/products?search="+url.QueryEscape(p), ip, nil)
+		rec := send("/api/products?search="+url.QueryEscape(p), ip, nil, "")
 		var body any
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
 		writeJSON(w, map[string]any{"status": rec.Code, "source": ip, "request_id": rec.Header().Get("X-Request-ID"), "response": body})

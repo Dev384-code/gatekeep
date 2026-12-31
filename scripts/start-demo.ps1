@@ -43,6 +43,7 @@ routes:
   - name: shop
     path_prefix: /api/
     upstream: http://127.0.0.1:18080
+    login: {path: /api/login}
   - name: orders
     path_prefix: /api/orders
     upstream: http://127.0.0.1:18080

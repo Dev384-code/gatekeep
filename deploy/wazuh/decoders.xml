@@ -1,0 +1,5 @@
+<!-- Copy to /var/ossec/etc/decoders/bulwark.xml. Bulwark sends JSON after an RFC 5424 header. -->
+<decoder name="bulwark">
+  <prematch>bulwark - - - </prematch>
+  <plugin_decoder offset="after_prematch">JSON_Decoder</plugin_decoder>
+</decoder>

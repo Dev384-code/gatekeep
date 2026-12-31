@@ -1,25 +1,35 @@
-"""Turn cmd/evaluate results into the figures shown on the dashboard's Accuracy page.
+"""Turn evaluation results into the figures shown on the dashboard's Accuracy page.
 
-Usage: python scripts/publish_accuracy.py BEFORE.json AFTER.json DATE
+Usage: python scripts/publish_accuracy.py RUNS EARLIER.json DATE
+RUNS holds the results of the commands listed in docs/EVALUATION.md.
 """
 import json
 import pathlib
 import sys
 
-before, after = (json.loads(pathlib.Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:3])
+
+def load(path):
+    return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
-def total(groups):
-    return {k: sum(g[k] for g in groups.values()) for k in ("total", "refused")}
+def total(groups, *keys):
+    return {k: sum(g[k] for g in groups.values()) for k in keys or ("total", "refused")}
 
 
-out = {"measured": sys.argv[3], "sets": {}}
-for name in ("holdout", "independent"):
-    new, old = after[name], before[name]
-    entry = {"attacks": {c: {"total": r["total"], "refused": r["refused"], "before": old["attacks"][c]["refused"]} for c, r in sorted(new["attacks"].items())}}
-    if new.get("normal"):
-        entry["normal"] = {**total(new["normal"]), "before": total(old["normal"])["refused"], "sites": len(new["normal"])}
-    out["sets"][name] = entry
+runs = pathlib.Path(sys.argv[1])
+fresh, coraza, raw, fixed = (load(runs / f"fresh-{n}.json")["fresh"] for n in ("pl1", "crs1", "raw", "fixed"))
+hand, earlier = load(runs / "hand.json")["handmade"], load(sys.argv[2])
+out = {
+    "measured": sys.argv[3],
+    "fresh": {
+        "attacks": {k: {**total({k: r}), "coraza": coraza["attacks"][k]["refused"]} for k, r in sorted(fresh["attacks"].items())},
+        "normal": {**total(fresh["normal"]), "coraza": total(coraza["normal"])["refused"], "sites": len(fresh["normal"])},
+    },
+    "undecoded": total(raw["attacks"])["refused"],
+    "repaired": total(fixed["normal"])["refused"],
+    "handmade": {"normal": total(hand["normal"]), "ssrf": total(hand["attacks"])},
+    "earlier": {k: total(earlier[k]["attacks"]) for k in ("holdout", "independent")},
+}
 target = pathlib.Path(__file__).parent.parent / "internal/proxy/accuracy.json"
 target.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
 print(json.dumps(out))

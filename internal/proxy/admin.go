@@ -275,7 +275,7 @@ func (g *Gateway) Admin() http.Handler {
 			host = r.Host
 		}
 		ip := net.ParseIP(host)
-		if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		if host != "localhost" && (ip == nil || !ip.IsLoopback()) && !slices.Contains(g.current.Load().config.Admin.Hosts, host) {
 			respond(w, 403, "")
 			return
 		}

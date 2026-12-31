@@ -13,6 +13,9 @@ type Admin struct {
 	Users []AdminUser `yaml:"users"`
 	// Signup lets people request an account, which an admin must approve.
 	Signup bool `yaml:"signup"`
+	// Hosts are names, besides loopback ones, under which the admin port may be
+	// reached. Checking them stops DNS rebinding.
+	Hosts []string `yaml:"hosts"`
 }
 type AdminUser struct {
 	Name         string `yaml:"name"`
