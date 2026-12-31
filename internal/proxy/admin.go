@@ -42,6 +42,7 @@ type Event struct {
 	Matches   []waf.Match `json:"matches"`
 	Duration  float64     `json:"duration_ms"`
 	Simulated bool        `json:"simulated,omitempty"`
+	Indicator string      `json:"indicator,omitempty"` // the known bad value it fits
 
 	trusted bool   // on the allow list
 	login   string // digest of the account, for sign-in attempts
@@ -70,7 +71,7 @@ func (s *state) record(e Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests++
-	if e.Action == "waf_block" || e.Action == "ban_block" || e.Action == "deny_list" {
+	if e.Action == "waf_block" || e.Action == "ban_block" || e.Action == "ioc_block" || e.Action == "deny_list" {
 		s.blocks++
 	}
 	if e.Action == "auth_deny" || e.Action == "scope_deny" || e.Action == "auth_unavailable" {
@@ -233,6 +234,7 @@ func (g *Gateway) Admin() http.Handler {
 		g.changeBan(w, r, r.PathValue("ip"), true, 0)
 	})
 	g.adminRules(mux)
+	g.adminIndicators(mux)
 	g.adminOperations(mux)
 	mux.HandleFunc("POST /api/v1/demo", g.demo)
 	mux.HandleFunc("GET /api/v1/events/stream", func(w http.ResponseWriter, r *http.Request) {

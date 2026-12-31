@@ -88,7 +88,7 @@ func (g *Gateway) detectLogin(e Event, d config.Detection) {
 	}
 	names, own, account := "names:"+e.Source, "own:"+e.Source, "account:"+e.Route+":"+e.login
 	distinct := g.store.Count(names, e.login, sprayWindow)
-	mine := g.store.Count(own, e.login+time.Now().String(), accountWindow)
+	mine := g.store.Count(own, "", accountWindow)
 	total := g.store.Count(account, "", accountWindow)
 	switch {
 	case distinct >= sprayAccounts:

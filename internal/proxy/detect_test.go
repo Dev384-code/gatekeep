@@ -165,3 +165,15 @@ func TestDemoScenarios(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// Attempts faster than the clock ticks must still count one by one.
+func TestFastGuessesAreBanned(t *testing.T) {
+	g := testGateway(t, testConfig(t, nil))
+	now := time.Now()
+	for range accountFailures {
+		g.detectLogin(Event{Time: now, Source: "203.0.113.4", Route: "test", Status: 401, login: "someone"}, g.current.Load().config.Detection)
+	}
+	if len(g.store.Bans()) != 1 {
+		t.Error("not banned")
+	}
+}

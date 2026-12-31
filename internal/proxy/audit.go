@@ -91,6 +91,9 @@ func (g *Gateway) openStorage(c *config.Config) error {
 	if err := g.loadRules(filepath.Join(dir, "rules.json")); err != nil {
 		return fmt.Errorf("rules.json: %w", err)
 	}
+	if err := g.iocs.load(filepath.Join(dir, "iocs.json")); err != nil {
+		return fmt.Errorf("iocs.json: %w", err)
+	}
 	var db database
 	if name := c.Postgres.URLEnv; name != "" {
 		p, err := openPostgres(context.Background(), os.Getenv(name))

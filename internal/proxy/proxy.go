@@ -81,6 +81,7 @@ type Gateway struct {
 	reloadMu  sync.Mutex
 	sessions  *sessions
 	accounts  accounts
+	iocs      indicators
 	auditMu   sync.Mutex
 	audits    []AuditRecord
 	auditPath string
@@ -92,6 +93,7 @@ type Gateway struct {
 func New(c *config.Config) (*Gateway, error) {
 	g := &Gateway{state: newState(), sessions: newSessions(), traffic: spikes{routes: map[string]*series{}}, signins: signins{routes: map[string]*minutes{}, alarm: map[string]time.Time{}}, searching: make(chan struct{}, 1), stopped: make(chan struct{}), closed: make(chan struct{}), client: &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	g.rules.Store(waf.Default())
+	g.iocs.now.Store(newIndex(nil))
 	if err := g.Reload(c); err != nil {
 		return nil, err
 	}
@@ -250,6 +252,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !event.trusted {
 		if _, banned := g.store.Banned(ip); banned {
 			event.Action = "ban_block"
+			respond(w, 403, id)
+			return
+		}
+		if g.indicated(&event) {
+			event.Action = "ioc_block"
 			respond(w, 403, id)
 			return
 		}

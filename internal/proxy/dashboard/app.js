@@ -5,7 +5,7 @@ const all = selector => document.querySelectorAll(selector);
 const rank = { viewer: 1, analyst: 2, admin: 3 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DECISIONS = {
-  allow: 'Let through', waf_detect: 'Detected, let through', waf_block: 'Blocked by rules', ban_block: 'Banned address', rate_limit: 'Rate limited',
+  allow: 'Let through', waf_detect: 'Detected, let through', waf_block: 'Blocked by rules', ban_block: 'Banned address', ioc_block: 'Known threat', rate_limit: 'Rate limited',
   auth_deny: 'Not authenticated', scope_deny: 'Missing scope', auth_unavailable: 'Sign-in keys unavailable', inspection_error: 'Unreadable request', path_ambiguous: 'Ambiguous path', deny_list: 'On the deny list',
 };
 const passed = e => e.action === 'allow' || e.action === 'waf_detect';
@@ -153,7 +153,7 @@ function enter(session) {
 $('signout').onclick = async () => { try { await api('logout', {}); } catch { /* leaving anyway */ } if (me) leave('You are signed out.'); };
 
 // Pages
-const loaders = { alerts: loadAlerts, rules: loadRules, accuracy: loadAccuracy, bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
+const loaders = { alerts: loadAlerts, rules: loadRules, accuracy: loadAccuracy, threats: loadThreats, bans: loadBans, routes: loadRoutes, people: loadPeople, audit: loadAudit };
 function route() {
   if (!me) return;
   const link = [...all('.top nav a')].find(a => a.hash === location.hash && !a.hidden), page = link ? link.hash.slice(1) : 'overview';
@@ -195,7 +195,7 @@ function ticker(list) {
   for (const e of list) $('ticker').prepend(el('li', {}, mark(e), el('span', { textContent: DECISIONS[e.action] || e.action }), el('small', { textContent: `${e.method} ${e.path} from ${e.source}` })));
   while ($('ticker').children.length > 4) $('ticker').lastChild.remove();
 }
-const why = e => e.matches?.map(m => m.name).join(', ') || (e.principal ? 'Caller ' + e.principal : '');
+const why = e => e.matches?.map(m => m.name).join(', ') || (e.indicator ? 'Known threat ' + e.indicator : e.principal ? 'Caller ' + e.principal : '');
 function eventRows(body, list) {
   body.replaceChildren(...list.map(e => {
     const open = () => showEvent(e), row = el('tr', { tabIndex: 0, onclick: open, onkeydown: k => { if (k.key === 'Enter') open(); } },
@@ -212,7 +212,7 @@ function eventRows(body, list) {
 all('#recent,#all').forEach(b => b.previousElementSibling.append(el('tr', {}, ...['Time', 'Request', 'Source', 'Decision', 'Reason', 'Time taken'].map(t => el('th', { scope: 'col', textContent: t })))));
 function showEvent(e) {
   $('detail-title').textContent = DECISIONS[e.action] || e.action;
-  const facts = [['Request', `${e.method} ${e.path}`], ['When', new Date(e.time).toLocaleString()], ['Source', e.source + (e.simulated ? ' (simulated by the demo)' : '')], ['Route', e.route || 'None matched'], ['Caller', e.principal || 'Not identified'], ['Response status', e.status], ['Rule score', e.score],
+  const facts = [['Request', `${e.method} ${e.path}`], ['When', new Date(e.time).toLocaleString()], ['Source', e.source + (e.simulated ? ' (simulated by the demo)' : '')], ['Route', e.route || 'None matched'], ['Caller', e.principal || 'Not identified'], ...(e.indicator ? [['Known threat', e.indicator]] : []), ['Response status', e.status], ['Rule score', e.score],
     ...(e.matches || []).map(m => [m.rule_id, `${m.name}, in ${m.field} (+${m.score})`]), ['Time taken', e.duration_ms.toFixed(2) + ' ms'], ['Request ID', e.request_id]];
   $('detail-body').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]));
   $('detail').showModal();
@@ -328,8 +328,8 @@ $('run').onclick = attempt(async () => {
       for (const k of kinds) if ((await api('demo', { kind: k })).status === 403) refused++;
       notice(`${kinds.length} requests sent, ${refused} refused.`);
     } else {
-      const r = await api('demo', { kind }), refused = r.statuses.filter(s => s === 403).length;
-      notice(`${r.source} sent ${r.statuses.length} requests. ` + (refused ? `It was banned automatically and its last ${refused} were refused.` : 'It was not banned under the current policy.'));
+      const r = await api('demo', { kind }), refused = r.statuses.filter(s => s === 403).length, slowed = r.statuses.filter(s => s === 429).length;
+      notice(`${r.source} sent ${r.statuses.length} requests. ` + (refused ? `It was banned automatically and its last ${refused} were refused.` : slowed ? `Its last ${slowed} were refused for trying too often.` : 'It was not banned under the current policy.'));
     }
     await refresh();
   } finally { $('run').disabled = false; }
@@ -400,6 +400,24 @@ async function loadAlerts() {
   if (!list.length) $('alert-list').append(el('p', { className: 'none', textContent: 'No alerts yet. Run an attack on the overview to see one.' }));
 }
 
+// Known threats
+async function loadThreats() {
+  const { total, indicators } = await api('iocs'), kinds = { ip: 'Address', user_agent: 'Tool', path: 'Path' }, day = t => new Date(t).toLocaleDateString();
+  $('ioc-count').textContent = total > indicators.length ? `${total.toLocaleString()} active; the newest ${indicators.length} are shown` : `${total} active`;
+  $('ioc-list').replaceChildren(...indicators.map(i => {
+    const row = el('div', { className: 'row' }, el('div', {}, el('b', { textContent: i.value.replace(/\/(32|128)$/, '') }), el('p', { textContent: `${kinds[i.type]}${i.note ? ' from ' + i.note : ''}. Added by ${i.by}, until ${day(i.expires)}` })), el('span', { className: 'tag', textContent: i.action === 'block' ? 'Refuse and alert' : 'Only alert' }));
+    if (rank[me.role] >= 2) row.append(el('button', { className: 'quiet small', textContent: 'Remove', ariaLabel: 'Remove ' + i.value, onclick: attempt(async () => { await api('iocs', { remove: i.value }); notice(`${i.value} is off the list.`); await loadThreats(); }) }));
+    return row;
+  }));
+  if (!total) $('ioc-list').append(el('p', { className: 'none', textContent: 'The list is empty.' }));
+}
+$('new-ioc').onsubmit = attempt(async event => {
+  const r = await api('iocs', { text: $('i-text').value, action: $('i-action').value, note: $('i-note').value.trim(), days: Number($('i-days').value) });
+  event.target.reset();
+  notice(`${r.added} added.` + (r.skipped ? ` ${r.skipped} skipped. Line ${r.problems[0].line}: ${r.problems[0].reason}.` : ''));
+  await loadThreats();
+});
+
 // Bans, routes, people and audit
 async function loadBans() {
   const bans = await api('bans');
@@ -443,7 +461,7 @@ async function loadPeople() {
   }));
 }
 async function loadAudit() {
-  const names = { login: 'signed in', login_failed: 'failed to sign in', signup: 'asked for access', ban: 'banned', unban: 'lifted the ban on', route_policy: 'changed the policy of', user_approve: 'approved', user_role: 'changed the role of', user_remove: 'removed', rule_create: 'added the rule', rule_update: 'changed the rule', rule_delete: 'deleted the rule', config_reload: 'reloaded the' };
+  const names = { login: 'signed in', login_failed: 'failed to sign in', signup: 'asked for access', ban: 'banned', unban: 'lifted the ban on', route_policy: 'changed the policy of', user_approve: 'approved', user_role: 'changed the role of', user_remove: 'removed', rule_create: 'added the rule', rule_update: 'changed the rule', rule_delete: 'deleted the rule', config_reload: 'reloaded the', ioc_add: 'added', ioc_remove: 'took off the threat list:' };
   const plain = v => v && Object.entries(v).filter(([k]) => k !== 'ip').map(([k, x]) => `${k} ${k === 'until' ? new Date(x).toLocaleTimeString([], { hour12: false }) : typeof x === 'object' ? 'edited' : x}`).join(', ');
   const list = await api('audit');
   $('audit-list').replaceChildren(...list.reverse().map(a => {

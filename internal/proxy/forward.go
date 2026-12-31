@@ -37,6 +37,9 @@ func ecs(e Event) map[string]any {
 	if e.UserAgent != "" {
 		out["user_agent"] = map[string]any{"original": e.UserAgent}
 	}
+	if e.Indicator != "" {
+		out["labels"] = map[string]any{"indicator": e.Indicator}
+	}
 	own := map[string]any{"route": e.Route, "mode": e.Mode, "score": e.Score}
 	if e.Simulated {
 		own["simulated"] = true

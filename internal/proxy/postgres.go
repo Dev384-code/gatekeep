@@ -92,7 +92,7 @@ func (p *postgres) write(ctx context.Context, batch []Event) error {
 		var b pgx.Batch
 		for _, e := range batch {
 			// PostgreSQL cannot hold null bytes, which a path may contain.
-			e.Path, e.UserAgent, e.Principal = clean(e.Path), clean(e.UserAgent), clean(e.Principal)
+			e.Path, e.UserAgent, e.Principal, e.Indicator = clean(e.Path), clean(e.UserAgent), clean(e.Principal), clean(e.Indicator)
 			e.Matches = slices.Clone(e.Matches)
 			for i := range e.Matches {
 				e.Matches[i].Field, e.Matches[i].Excerpt = clean(e.Matches[i].Field), clean(e.Matches[i].Excerpt)

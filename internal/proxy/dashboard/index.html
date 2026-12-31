@@ -64,7 +64,7 @@
   <header class="top">
     <a class="brand" href="#overview"><svg><use href="#mark"/></svg>Bulwark</a>
     <nav aria-label="Main">
-      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#alerts">Alerts</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a><a href="#about">About</a>
+      <a href="#overview">Overview</a><a href="#events">Events</a><a href="#alerts">Alerts</a><a href="#rules">Rules</a><a href="#accuracy">Accuracy</a><a href="#threats">Threats</a><a href="#bans">Bans</a><a href="#routes">Routes</a><a href="#people" data-role="admin">People<span class="count" id="pending-count" hidden></span></a><a href="#audit" data-role="admin">Audit</a><a href="#about">About</a>
     </nav>
     <div class="top-end">
       <span class="link-state" id="connection" role="status">Connecting</span>
@@ -140,6 +140,17 @@
       <section class="panel prose"><h2>How to read this</h2><p>These are results from recorded requests replayed on this computer, not from your live traffic. The attacks are published examples and many are close variations of each other, so new or targeted attacks may be caught less often. The normal requests come from a sample of public websites; your own application may differ.</p><p>Coraza ran with its default settings. It is meant to be tuned for each site, which would lower its wrong refusals.</p><p id="accuracy-earlier"></p></section>
     </section>
 
+    <section id="threats" class="page" hidden>
+      <h1>Known threats</h1><p class="lede">Indicators of compromise (IOCs): addresses, tools and paths that are known to belong to attackers. Bulwark spots them before it looks at anything else.</p>
+      <div class="split even">
+        <section class="panel" data-role="analyst"><header><div><h2>Add to the list</h2><p>One per line. Paste from a security report or a published blocklist</p></div></header>
+          <form id="new-ioc" class="stack"><label>Indicators<textarea id="i-text" rows="6" spellcheck="false" placeholder="203.0.113.7&#10;198.51.100.0/24&#10;ua:sqlmap&#10;/wp-login.php" required></textarea></label><label>When one is seen<select id="i-action"><option value="watch">Only alert</option><option value="block">Refuse and alert</option></select></label><label>Where it came from<input id="i-note" maxlength="200" placeholder="Report or website name"></label><label>Keep for days<input id="i-days" type="number" min="1" max="365" value="90" required></label><button class="primary">Add</button></form></section>
+        <section class="panel prose"><h2>Good to know</h2><p>Start with <b>Only alert</b>. Many people can share one address, so a list that is wrong or old would lock out innocent visitors.</p><p>Entries expire, because addresses change owners. Private and local addresses are not accepted, so a bad list cannot lock you out.</p><p>Lists stay on this computer. Bulwark never sends your visitors' addresses to a lookup service, and a download holds only this list.</p>
+          <div class="controls" data-role="analyst"><a class="quiet small" href="/api/v1/iocs/export?format=csv" download>Download CSV</a><a class="quiet small" href="/api/v1/iocs/export?format=stix" download>Download STIX 2.1</a></div></section>
+      </div>
+      <section class="panel"><header><div><h2>The list</h2><p id="ioc-count"></p></div></header><div id="ioc-list" class="rows"></div></section>
+    </section>
+
     <section id="bans" class="page" hidden>
       <h1>Bans</h1><p class="lede">Attackers are banned automatically, for longer each time. Bans you add last 15 minutes.</p>
       <form id="ban-form" class="filters" data-role="analyst"><label>IP address<input id="ban-ip" placeholder="192.0.2.10" required></label><button class="primary">Ban address</button></form>
@@ -172,6 +183,7 @@
           <li><h2>Knows who is calling</h2><p>Routes can require an API key or a signed token, with permission for each kind of request.</p><a href="#routes">See the routes</a></li>
           <li><h2>Slows down floods</h2><p>Each address gets a fair number of requests. Anything above that has to wait.</p><a href="#routes">See the limits</a></li>
           <li><h2>Bans attackers by itself</h2><p>Password guessing, path scanning and repeated attacks lead to a ban: 15 minutes at first, then an hour, then a day.</p><a href="#bans">See the bans</a></li>
+          <li><h2>Recognises known threats</h2><p>Add addresses, tools and paths from security reports, and Bulwark alerts you or refuses them at once.</p><a href="#threats">See known threats</a></li>
           <li><h2>Tells you what matters</h2><p>Attack patterns become alerts, with repeats counted together so that you are not flooded.</p><a href="#alerts">See the alerts</a></li>
           <li><h2>Remembers what happened</h2><p>Every decision is recorded with its reason, and you can search older ones.</p><a href="#events">See the events</a></li>
           <li><h2>Keeps the team in order</h2><p>Viewers look, analysts ban and test, admins change settings. New accounts wait for approval, and changes are logged.</p></li>
@@ -183,7 +195,7 @@
         <section class="panel"><header><div><h2>The path of a request</h2><p>Checked in this order, usually within a few thousandths of a second</p></div><div class="controls"><button class="quiet small" type="button" data-follow="6">Follow a normal request</button><button class="quiet small" type="button" data-follow="5">Follow an attack</button></div></header>
           <ol class="journey" id="journey">
             <li data-step="1"><b>A request arrives</b><p>Someone opens a page or an app calls your API. Bulwark gives the request its own ID.</p></li>
-            <li data-step="2"><b>Is this address allowed?</b><p>Banned and denied addresses are refused here, before anything else happens.</p></li>
+            <li data-step="2"><b>Is this address allowed?</b><p>Banned, denied and known bad addresses are refused here, before anything else happens.</p></li>
             <li data-step="3"><b>Is it asking too often?</b><p>Bulwark finds the matching route and counts the requests from that address. Too many, and it has to wait.</p></li>
             <li data-step="4"><b>Who is calling?</b><p>On protected routes the API key or token must be valid and have the right permission.</p></li>
             <li data-step="5"><b>Does it look like an attack?</b><p>The address, headers and contents are decoded and compared with the rules. Each match adds points, and 5 points normally means refused.</p></li>
@@ -194,7 +206,7 @@
           <section class="panel prose"><h2>After the decision</h2><p>Bulwark records what it decided and why. It then looks at the recent past of that address: many wrong passwords, many missing pages or many blocked attacks lead to an alert and a ban.</p><p>For a blocked request it keeps a short piece of the matching text, with likely secrets removed. It does not keep the full contents.</p></section>
           <section class="panel prose"><h2>Where the numbers come from</h2><p>This website reads them from the gateway and updates about once a second. <b>Start live traffic</b> and <b>Run attack</b> send real requests through the real checks, from made-up addresses marked as simulated.</p><p>Everything runs on this computer, and the pages load nothing from the internet.</p></section>
         </div>
-        <section class="panel"><header><h2>What each page is for</h2></header><dl class="guide"><div><dt>Overview</dt><dd>live traffic and totals</dd></div><div><dt>Events</dt><dd>every decision and its reason</dd></div><div><dt>Alerts</dt><dd>patterns a person should look at</dd></div><div><dt>Rules</dt><dd>what the firewall looks for, and a safe place to try a payload</dd></div><div><dt>Accuracy</dt><dd>measured results, including what it misses</dd></div><div><dt>Bans</dt><dd>who is locked out and until when</dd></div><div><dt>Routes</dt><dd>how each path is protected</dd></div><div><dt>People and Audit</dt><dd>accounts and who changed what, for admins</dd></div></dl></section>
+        <section class="panel"><header><h2>What each page is for</h2></header><dl class="guide"><div><dt>Overview</dt><dd>live traffic and totals</dd></div><div><dt>Events</dt><dd>every decision and its reason</dd></div><div><dt>Alerts</dt><dd>patterns a person should look at</dd></div><div><dt>Rules</dt><dd>what the firewall looks for, and a safe place to try a payload</dd></div><div><dt>Accuracy</dt><dd>measured results, including what it misses</dd></div><div><dt>Threats</dt><dd>addresses, tools and paths known to belong to attackers</dd></div><div><dt>Bans</dt><dd>who is locked out and until when</dd></div><div><dt>Routes</dt><dd>how each path is protected</dd></div><div><dt>People and Audit</dt><dd>accounts and who changed what, for admins</dd></div></dl></section>
       </div>
     </section>
   </main>

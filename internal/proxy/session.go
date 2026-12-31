@@ -198,6 +198,9 @@ func requiredRole(method, path string) string {
 	if strings.HasPrefix(path, "/debug/") {
 		return "admin"
 	}
+	if path == "/api/v1/iocs/export" {
+		return "analyst"
+	}
 	if method == http.MethodDelete && strings.HasPrefix(path, "/api/v1/bans/") {
 		return "analyst"
 	}
@@ -205,7 +208,7 @@ func requiredRole(method, path string) string {
 		return "viewer"
 	}
 	switch path {
-	case "/api/v1/rules/test", "/api/v1/demo", "/api/v1/bans":
+	case "/api/v1/rules/test", "/api/v1/demo", "/api/v1/bans", "/api/v1/iocs":
 		return "analyst"
 	}
 	return "admin"

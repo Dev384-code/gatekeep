@@ -136,6 +136,9 @@ func TestAdminAuthorization(t *testing.T) {
 		{"POST", "/api/v1/rules/test", `{"payload":"<script>"}`, [4]int{401, 403, 200, 200}},
 		{"POST", "/api/v1/demo", `{"kind":"benign"}`, [4]int{401, 403, 200, 200}},
 		{"POST", "/api/v1/bans", `{"ip":"192.0.2.9"}`, [4]int{401, 403, 200, 200}},
+		{"GET", "/api/v1/iocs", "", [4]int{401, 200, 200, 200}},
+		{"GET", "/api/v1/iocs/export?format=csv", "", [4]int{401, 403, 200, 200}},
+		{"POST", "/api/v1/iocs", `{"text":"203.0.113.77","action":"watch"}`, [4]int{401, 403, 200, 200}},
 		{"POST", "/api/v1/routes/policy", `{"route":"test","mode":"block","threshold":5}`, [4]int{401, 403, 403, 200}},
 		{"POST", "/api/v1/unknown", `{}`, [4]int{401, 403, 403, 405}},
 	} {

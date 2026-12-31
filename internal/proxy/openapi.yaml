@@ -40,12 +40,13 @@ components:
         principal: {type: string}
         route: {type: string}
         mode: {type: string}
-        action: {type: string, enum: [allow, waf_block, waf_detect, ban_block, deny_list, rate_limit, auth_deny, auth_unavailable, scope_deny, path_ambiguous, inspection_error]}
+        action: {type: string, enum: [allow, waf_block, waf_detect, ban_block, ioc_block, deny_list, rate_limit, auth_deny, auth_unavailable, scope_deny, path_ambiguous, inspection_error]}
         status: {type: integer}
         score: {type: integer}
         matches: {type: array, items: {$ref: "#/components/schemas/Match"}}
         duration_ms: {type: number}
         simulated: {type: boolean}
+        indicator: {type: string, description: The known bad value that the request fits}
     Rule:
       type: object
       required: [id, name, category, severity, paranoia, operator, tests]
@@ -131,6 +132,11 @@ paths:
   /api/v1/bans/{ip}:
     parameters: [{name: ip, in: path, required: true, schema: {type: string}}]
     delete: {summary: "Remove a ban (analyst)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/iocs:
+    get: {summary: "Active indicators of compromise, newest first, at most 500", responses: {"200": {description: "total and indicators"}}}
+    post: {summary: "Add a list, one IP address, range, /path or ua:tool per line, or remove one (analyst)", requestBody: {content: {application/json: {schema: {type: object, properties: {text: {type: string}, action: {type: string, enum: [block, watch]}, note: {type: string}, days: {type: integer, maximum: 365, default: 90}, remove: {type: string}}}}}}, responses: {"200": {description: "added, skipped and problems"}, default: {$ref: "#/components/responses/refused"}}}
+  /api/v1/iocs/export:
+    get: {summary: "Download the list (analyst)", parameters: [{name: format, in: query, required: true, schema: {type: string, enum: [csv, stix]}}], responses: {"200": {description: CSV or a STIX 2.1 bundle}}}
   /api/v1/routes: {get: {summary: Routes and their protection, responses: {"200": {description: Routes}}}}
   /api/v1/routes/policy: {post: {summary: "Change a route's WAF mode and threshold until a restart or reload (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, default: {$ref: "#/components/responses/refused"}}}}
   /api/v1/config/reload: {post: {summary: "Validate and apply the configuration file (admin)", responses: {"200": {$ref: "#/components/responses/ok"}, "422": {description: Rejected; the old configuration stays}}}}
