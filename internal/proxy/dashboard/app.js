@@ -238,7 +238,7 @@ function render() {
     const action = $('filter-action').value, text = $('filter-text').value.trim();
     // Keep keyboard focus in place: only redraw when the reader is elsewhere.
     if (!$('all').contains(document.activeElement)) eventRows($('all'), events.filter(e => (!action || e.action === action) && (e.path + ' ' + e.source).includes(text)).reverse());
-    $('retained').textContent = `Showing up to the latest ${stats.capacity || 500} events, kept ${stats.storage === 'disk' ? 'on disk' : 'in memory only'}. Request contents are never stored.`;
+    $('retained').textContent = `Showing up to the latest ${stats.capacity || 500} events, kept ${stats.storage === 'disk' ? 'on disk' : 'in memory only'}. For a match, a short piece of the text is kept with likely secrets removed; full contents are not.`;
   }
 }
 $('filter-action').append(el('option', { value: '', textContent: 'All decisions' }), ...Object.entries(DECISIONS).map(([value, textContent]) => el('option', { value, textContent })));
@@ -453,6 +453,24 @@ async function loadAudit() {
   }));
   if (!list.length) $('audit-list').append(el('p', { className: 'none', textContent: 'Nothing recorded yet.' }));
 }
+
+// About
+all('[data-about]').forEach(b => b.onclick = () => {
+  all('[data-about]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  for (const part of ['does', 'how']) $('about-' + part).hidden = part !== b.dataset.about;
+});
+let walk = 0;
+all('[data-follow]').forEach(b => b.onclick = async () => {
+  const mine = ++walk, last = Number(b.dataset.follow), steps = [...all('#journey li')], attack = last < steps.length;
+  steps.forEach(s => { s.className = ''; });
+  $('journey-result').textContent = attack ? 'Following a request with a hidden database command…' : 'Following a search for a hoodie…';
+  for (const step of steps.slice(0, last)) {
+    if (!calm) await new Promise(done => setTimeout(done, 450));
+    if (mine !== walk) return; // another one was started
+    step.className = attack && step === steps[last - 1] ? 'stopped' : 'passed';
+  }
+  $('journey-result').textContent = attack ? 'Refused at step 5. Your API never saw it.' : 'Passed every check and reached your API.';
+});
 
 setTheme(theme());
 api('signup/status').then(s => { if (!s.open) { $('signup-intro').textContent = 'Sign-up is turned off here. Ask an admin for an account.'; all('#signup input,#signup .primary').forEach(e => { e.disabled = true; }); } }).catch(() => {});
