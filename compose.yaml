@@ -24,12 +24,12 @@ services:
     security_opt: [no-new-privileges:true]
     networks: [lab]
   redis:
-    image: redis:7.4-alpine
+    image: redis:8.12-alpine
     command: [redis-server, --requirepass, "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
     networks: [lab]
     profiles: [storage]
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: gatekeep
       POSTGRES_USER: gatekeep
